@@ -172,7 +172,6 @@ receive ordinary text messages. Omission preserves uncached request defaults.
 Bedrock sends all nonempty system messages in order even without a checkpoint.
 Empty non-boundary system blocks are omitted on both native checkpoint paths;
 checkpoint indices still refer to the original system-message list.
-Without a checkpoint, Bedrock sends every nonempty system message in order.
 Anthropic sends block-level ephemeral `cache_control`; Bedrock sends one native
 `cachePoint` after that block. Tools precede system content in the cached prefix;
 changing tools or earlier instructions invalidates reuse. This does not enable

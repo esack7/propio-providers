@@ -139,13 +139,7 @@ function validateLifetimeOptions(request: ChatRequest, modern: boolean): void {
   const value = options.promptCacheOptions;
   if (
     !modern ||
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    Object.keys(value).some((key) => !["mode", "ttl"].includes(key)) ||
-    (value.mode !== undefined &&
-      !["implicit", "explicit"].includes(value.mode)) ||
-    (value.ttl !== undefined && !["30m", "12h"].includes(value.ttl)) ||
+    !isLifetimeOptions(value) ||
     (request.cacheCheckpoint && value.mode === "implicit") ||
     (value.mode === "explicit" && !request.cacheCheckpoint)
   ) {
@@ -153,4 +147,16 @@ function validateLifetimeOptions(request: ChatRequest, modern: boolean): void {
       "promptCacheOptions requires GPT-5.6+ Responses, mode implicit or explicit, and ttl 30m or 12h; explicit mode requires cacheCheckpoint",
     );
   }
+}
+
+function isLifetimeOptions(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const options = value as Record<string, unknown>;
+  return (
+    Object.keys(options).every((key) => ["mode", "ttl"].includes(key)) &&
+    (options.mode === undefined ||
+      ["implicit", "explicit"].includes(options.mode as string)) &&
+    (options.ttl === undefined ||
+      ["30m", "12h"].includes(options.ttl as string))
+  );
 }
