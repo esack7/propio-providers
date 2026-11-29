@@ -128,12 +128,14 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
   private async fetchStream(
     body: Record<string, unknown>,
     signal: AbortSignal | undefined,
+    affinity?: string,
   ): Promise<Response> {
     const response = await fetch(this.getChatCompletionsUrl(), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         Accept: "text/event-stream, application/json",
+        ...(affinity ? { "x-session-affinity": affinity } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
@@ -164,7 +166,13 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
         body,
         signal: request.signal,
         fetchStream: (streamBody, signal) =>
-          this.fetchStream(streamBody, signal),
+          this.fetchStream(
+            streamBody,
+            signal,
+            request.providerOptions?.provider === "cloudflare"
+              ? request.providerOptions.sessionAffinity
+              : undefined,
+          ),
         retryOptions: this.buildRetryOptions(
           request,
           this.model,

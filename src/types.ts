@@ -88,10 +88,26 @@ export type ProviderRequestOptions =
       readonly promptCacheKey?: string;
       readonly promptCacheRetention?: "in-memory" | "24h";
     }
-  | { readonly provider: "gemini"; readonly temperature?: number }
-  | { readonly provider: "openrouter"; readonly temperature?: number }
-  | { readonly provider: "xai"; readonly temperature?: number }
-  | { readonly provider: "cloudflare"; readonly temperature?: number };
+  | {
+      readonly provider: "gemini";
+      readonly temperature?: number;
+      readonly cachedContent?: string;
+    }
+  | {
+      readonly provider: "openrouter";
+      readonly temperature?: number;
+      readonly sessionId?: string;
+    }
+  | {
+      readonly provider: "xai";
+      readonly temperature?: number;
+      readonly conversationId?: string;
+    }
+  | {
+      readonly provider: "cloudflare";
+      readonly temperature?: number;
+      readonly sessionAffinity?: string;
+    };
 
 export interface ChatRequest {
   /** Stable prefix ends at this zero-based system-message index. Native adapters only. */

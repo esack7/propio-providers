@@ -533,15 +533,15 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
       mapMessage: (msg) => this.chatMessageToOpenAIMessage(msg),
       mapTool: (tool) => this.chatToolToOpenAITool(tool),
       extra: (body) => {
-        if (request.requestReasoning) {
-          body.extra_body = {
-            google: {
-              thinking_config: {
-                include_thoughts: true,
-              },
-            },
-          };
-        }
+        const google: Record<string, unknown> = {};
+        if (
+          request.providerOptions?.provider === "gemini" &&
+          request.providerOptions.cachedContent
+        )
+          google.cached_content = request.providerOptions.cachedContent;
+        if (request.requestReasoning)
+          google.thinking_config = { include_thoughts: true };
+        if (Object.keys(google).length) body.extra_body = { google };
       },
     });
   }
@@ -574,7 +574,18 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
     return res;
   }
 
+  private *flushGeminiStreamEvents(): Iterable<ChatStreamEvent> {
+    const content = this.flushGeminiStreamContentBuffer();
+    if (content.thinking.length > 0) {
+      yield { type: "thinking_delta", delta: content.thinking };
+    }
+    if (content.assistant.length > 0) {
+      yield { type: "assistant_text", delta: content.assistant };
+    }
+  }
+
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    request = { ...request, model: request.model || this.model };
     validateRequestOptions(request, this.name, "chat_completions");
     try {
       this.resetGeminiStreamState();
@@ -597,19 +608,7 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
         }
       }
 
-      const flushedContent = this.flushGeminiStreamContentBuffer();
-      if (flushedContent.thinking.length > 0) {
-        yield {
-          type: "thinking_delta",
-          delta: flushedContent.thinking,
-        };
-      }
-      if (flushedContent.assistant.length > 0) {
-        yield {
-          type: "assistant_text",
-          delta: flushedContent.assistant,
-        };
-      }
+      yield* this.flushGeminiStreamEvents();
 
       const toolCallsEvent = this.buildGeminiToolCallsEvent(toolCallsByIndex);
       if (toolCallsEvent) {

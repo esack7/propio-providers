@@ -49,7 +49,16 @@ describe("factory capability contract", () => {
     expect(unknown.parallelToolCalls).toBe("unknown");
     expect(unknown.exposedReasoning).toBe("unknown");
     expect(unknown.structuredOutput).toBe("unknown");
-    expect(unknown.promptCaching.controls).toEqual([]);
+    const affinityControls: Record<string, string[]> = {
+      openrouter: ["sessionId"],
+      xai: ["conversationId"],
+      cloudflare: ["sessionAffinity"],
+    };
+    expect(unknown.promptCaching.controls).toEqual(
+      affinityControls[type] ?? [],
+    );
+    expect(unknown.promptCaching.mechanisms).toEqual([]);
+    expect(unknown.promptCaching.support).toBe("unknown");
     expect(unknown.usage).toBe("supported");
   });
 

@@ -101,6 +101,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
     apiUrl: string,
     body: Record<string, unknown>,
     signal?: AbortSignal,
+    conversationId?: string,
   ): Promise<Response> {
     let response: Response;
     try {
@@ -109,6 +110,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
           "Content-Type": "application/json",
+          ...(conversationId ? { "x-grok-conv-id": conversationId } : {}),
         },
         body: JSON.stringify(body),
         signal,
@@ -129,7 +131,11 @@ export class XaiProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
-    validateRequestOptions(request, this.name, "chat_completions");
+    validateRequestOptions(
+      request,
+      this.name,
+      request.requestReasoning ? "responses" : "chat_completions",
+    );
     try {
       if (request.requestReasoning) {
         yield* this.streamResponsesChat(request);
@@ -189,7 +195,14 @@ export class XaiProvider extends OpenAiCompatibleProvider {
       () => {
         const apiUrl = apiUrls[retryState.endpointIndex]!;
         endpointClass = this.xaiEndpointClass(apiUrl);
-        return this.createPostResponse(apiUrl, body, request.signal);
+        return this.createPostResponse(
+          apiUrl,
+          body,
+          request.signal,
+          request.providerOptions?.provider === "xai"
+            ? request.providerOptions.conversationId
+            : undefined,
+        );
       },
       this.buildEndpointRetryOptions(request, apiUrls, retryState, body),
     );
@@ -431,7 +444,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
   ): Record<string, unknown> {
     return buildOpenAIChatCompletionRequestBody({
       request,
-      model: this.model,
+      model: request.model || this.model,
       mapMessage: (msg) => this.chatMessageToOpenAIMessage(msg),
       mapTool: (tool) => this.chatToolToOpenAITool(tool),
     });

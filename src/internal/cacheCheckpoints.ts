@@ -6,6 +6,13 @@ export function checkpointSupport(
   provider: string,
   model: string,
 ): "claude" | "nova" | "responses" | undefined {
+  if (provider === "openrouter") {
+    if (model.startsWith("anthropic/"))
+      return checkpointSupport(
+        "anthropic",
+        model.slice(10).replace(/-4\.([56])$/, "-4-$1"),
+      );
+  }
   if (responsesCacheSupport(provider, model).explicit) return "responses";
   if (
     provider === "anthropic" &&

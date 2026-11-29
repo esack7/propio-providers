@@ -59,7 +59,10 @@ interface OpenAiUsagePayload {
   readonly input_tokens?: number;
   readonly output_tokens?: number;
   readonly total_tokens?: number;
-  readonly prompt_tokens_details?: { readonly cached_tokens?: number };
+  readonly prompt_tokens_details?: {
+    readonly cached_tokens?: number;
+    readonly cache_write_tokens?: number;
+  };
   readonly completion_tokens_details?: { readonly reasoning_tokens?: number };
   readonly input_tokens_details?: {
     readonly cached_tokens?: number;
@@ -87,7 +90,10 @@ export function emitOpenAiCompatibleSseTrace(options: {
   readonly request: ChatRequest;
   readonly endpointClass: string;
   readonly costCurrency?: string;
-  readonly state?: { responseMetadataObserved: boolean };
+  readonly state?: {
+    responseMetadataObserved: boolean;
+    upstreamProvider?: string;
+  };
 }): OpenAiTraceChunk | undefined {
   if (options.data === "[DONE]") return undefined;
   let chunk: OpenAiTraceChunk;
@@ -95,6 +101,20 @@ export function emitOpenAiCompatibleSseTrace(options: {
     chunk = JSON.parse(options.data) as OpenAiTraceChunk;
   } catch {
     return undefined;
+  }
+  const upstream = (chunk as { provider?: unknown }).provider;
+  if (
+    typeof upstream === "string" &&
+    upstream &&
+    upstream !== options.state?.upstreamProvider
+  ) {
+    emitProviderResponseMetadata({
+      provider: options.provider,
+      request: options.request,
+      upstreamProvider: upstream,
+      ...(chunk.model ? { actualModel: chunk.model } : {}),
+    });
+    if (options.state) options.state.upstreamProvider = upstream;
   }
   emitOpenAiCompatibleTrace({
     provider: options.provider,
@@ -155,6 +175,7 @@ export function emitOpenAiCompatibleTrace(options: {
         options.usage.prompt_tokens_details?.cached_tokens ??
         options.usage.input_tokens_details?.cached_tokens,
       cacheWriteInputTokens:
+        options.usage.prompt_tokens_details?.cache_write_tokens ??
         options.usage.input_tokens_details?.cache_write_tokens,
       reasoningTokens:
         options.usage.completion_tokens_details?.reasoning_tokens ??
