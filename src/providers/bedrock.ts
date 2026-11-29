@@ -171,34 +171,39 @@ export class BedrockProvider extends BaseProvider {
       modelId: request.model || this.model,
       messages: messages as any,
       system: systemMessage ? [{ text: systemMessage.content }] : undefined,
-      toolConfig:
-        request.toolChoice === "none"
-          ? undefined
-          : toolConfig
-            ? ({
-                ...toolConfig,
-                ...(request.toolChoice && {
-                  toolChoice:
-                    typeof request.toolChoice === "object"
-                      ? { tool: { name: request.toolChoice.name } }
-                      : request.toolChoice === "required"
-                        ? { any: {} }
-                        : { auto: {} },
-                }),
-              } as any)
-            : undefined,
-      ...((request.maxOutputTokens !== undefined ||
-        request.providerOptions) && {
-        inferenceConfig: {
-          ...(request.maxOutputTokens !== undefined && {
-            maxTokens: request.maxOutputTokens,
-          }),
-          ...(request.providerOptions?.provider === "bedrock" && {
-            temperature: request.providerOptions.temperature,
-          }),
-        },
-      }),
+      toolConfig: this.requestToolConfig(request, toolConfig),
+      inferenceConfig: this.requestInferenceConfig(request),
     };
+  }
+
+  private requestToolConfig(
+    request: ChatRequest,
+    config: ConverseStreamCommand["input"]["toolConfig"],
+  ): ConverseStreamCommand["input"]["toolConfig"] {
+    if (request.toolChoice === "none" || !config) return undefined;
+    const choice = request.toolChoice;
+    if (choice === undefined) return config;
+    if (typeof choice === "object")
+      return { ...config, toolChoice: { tool: { name: choice.name } } };
+    return {
+      ...config,
+      toolChoice: choice === "required" ? { any: {} } : { auto: {} },
+    };
+  }
+
+  private requestInferenceConfig(
+    request: ChatRequest,
+  ): ConverseStreamCommand["input"]["inferenceConfig"] {
+    if (request.maxOutputTokens === undefined && !request.providerOptions)
+      return undefined;
+    const config: NonNullable<
+      ConverseStreamCommand["input"]["inferenceConfig"]
+    > = {};
+    if (request.maxOutputTokens !== undefined)
+      config.maxTokens = request.maxOutputTokens;
+    if (request.providerOptions?.provider === "bedrock")
+      config.temperature = request.providerOptions.temperature;
+    return config;
   }
 
   private getStreamFromResponse(

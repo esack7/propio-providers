@@ -182,24 +182,17 @@ function instantiateProvider(
     case "openai": {
       const openAiConfig = config as OpenAiProviderConfig;
       const modelConfig = resolveModelConfig();
-      validateOpenAiAuthConfig(openAiConfig);
-      if (openAiConfig.auth?.mode === "chatgpt") {
-        const source = runtimeOptions?.openAiCredentialSource?.(
-          openAiConfig.auth.accountId,
-        );
-        if (!source)
-          throw new Error(
-            "ChatGPT access requires a caller-owned openAiCredentialSource for the selected account.",
-          );
-        return new OpenAiSubscriptionProvider({
+      const subscription = createSubscriptionProvider(
+        openAiConfig,
+        {
           model,
           contextWindowTokens: modelConfig.contextWindowTokens,
-          getAccessToken: source.getAccessToken,
-          idleTimeoutMs: runtimeOptions?.openAiSubscription?.idleTimeoutMs,
           retryConfig,
           onDiagnosticEvent,
-        });
-      }
+        },
+        runtimeOptions,
+      );
+      if (subscription) return subscription;
       return new OpenAiProvider({
         model,
         contextWindowTokens: modelConfig.contextWindowTokens,
@@ -313,4 +306,25 @@ export function createProvider(
  */
 export function extractModelFromConfig(config: ProviderConfig): string {
   return config.defaultModel;
+}
+
+function createSubscriptionProvider(
+  config: OpenAiProviderConfig,
+  options: ConstructorParameters<typeof OpenAiProvider>[0],
+  runtimeOptions?: ProviderRuntimeOptions,
+): LLMProvider | undefined {
+  validateOpenAiAuthConfig(config);
+  if (config.auth?.mode !== "chatgpt") return undefined;
+  const source = runtimeOptions?.openAiCredentialSource?.(
+    config.auth.accountId,
+  );
+  if (!source)
+    throw new Error(
+      "ChatGPT access requires a caller-owned openAiCredentialSource for the selected account.",
+    );
+  return new OpenAiSubscriptionProvider({
+    ...options,
+    getAccessToken: source.getAccessToken,
+    idleTimeoutMs: runtimeOptions?.openAiSubscription?.idleTimeoutMs,
+  });
 }

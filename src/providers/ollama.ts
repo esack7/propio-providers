@@ -3,7 +3,7 @@ import { Ollama, Message, Tool, ToolCall } from "ollama";
 import { LLMProvider, ProviderCapabilities } from "../interface.js";
 import {
   createProviderCapabilities,
-  describeModelCapabilities,
+  withModelCapabilities,
 } from "../internal/capabilities.js";
 import {
   ChatMessage,
@@ -121,10 +121,11 @@ export class OllamaProvider implements LLMProvider {
 
   // Public LLMProvider contract; callers receive providers through the factory interface.
   getCapabilities(model?: string): ProviderCapabilities {
-    return {
-      ...this.capabilities,
-      features: describeModelCapabilities(this.name, model || this.model),
-    };
+    return withModelCapabilities(
+      this.capabilities,
+      this.name,
+      model || this.model,
+    );
   }
 
   /**

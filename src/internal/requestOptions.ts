@@ -38,21 +38,12 @@ function validateToolChoice(
   fail: (message: string) => never,
 ): void {
   const choice = request.toolChoice;
-  if (choice !== undefined) {
-    if (typeof choice === "object" && choice !== null) {
-      if (
-        Object.keys(choice).length !== 1 ||
-        typeof choice.name !== "string" ||
-        !request.tools?.some((tool) => tool.function.name === choice.name)
-      )
-        fail("toolChoice.name must name a tool in request.tools");
-    } else if (!["auto", "none", "required"].includes(choice as string))
-      fail("toolChoice must be auto, none, required or { name }");
-    if (choice !== "none" && !request.tools?.length)
-      fail("toolChoice requires request.tools");
-    if (transport === "ollama_chat" || transport === "chatgpt_responses")
-      fail(`explicit toolChoice is not supported on ${transport}; omit it`);
-  }
+  if (choice === undefined) return;
+  validateChoiceValue(request, fail);
+  if (choice !== "none" && !request.tools?.length)
+    fail("toolChoice requires request.tools");
+  if (["ollama_chat", "chatgpt_responses"].includes(transport))
+    fail(`explicit toolChoice is not supported on ${transport}; omit it`);
   if (
     transport === "messages" &&
     request.requestReasoning &&
@@ -69,36 +60,80 @@ function validateProviderOptions(
 ): void {
   const options = request.providerOptions;
   if (options === undefined) return;
+  const field = provider === "ollama" ? "keepAlive" : "temperature";
+  validateOptionsShape(options, provider, field, fail);
+  if (transport === "chatgpt_responses")
+    fail("providerOptions are not supported on ChatGPT plan access");
+  const value = (options as unknown as Record<string, unknown>)[field];
+  if (value === undefined) return;
+  validateTemperatureMode(request, provider, field, fail);
+  validateOptionNumber(value, provider, field, fail);
+}
+
+function validateOptionsShape(
+  options: NonNullable<ChatRequest["providerOptions"]>,
+  provider: string,
+  field: string,
+  fail: (message: string) => never,
+): void {
   if (typeof options !== "object" || options === null || Array.isArray(options))
     fail("providerOptions must be a discriminated options object");
   if (options.provider !== provider)
     fail(`providerOptions.provider must be ${provider}`);
-  const field = provider === "ollama" ? "keepAlive" : "temperature";
   if (Object.keys(options).some((key) => key !== "provider" && key !== field))
     fail(`providerOptions only accepts provider and ${field}`);
-  if (transport === "chatgpt_responses")
-    fail("providerOptions are not supported on ChatGPT plan access");
-  const value = (options as unknown as Record<string, unknown>)[field];
-  if (
-    value !== undefined &&
-    field === "temperature" &&
-    ((provider === "anthropic" && request.requestReasoning) ||
-      (provider === "openai" && /^(gpt-5|o[134])/.test(request.model)))
-  )
+}
+
+function validateChoiceValue(
+  request: ChatRequest,
+  fail: (message: string) => never,
+): void {
+  const choice = request.toolChoice;
+  if (typeof choice !== "object" || choice === null) {
+    if (!["auto", "none", "required"].includes(choice as string))
+      fail("toolChoice must be auto, none, required or { name }");
+    return;
+  }
+  if (Object.keys(choice).length !== 1 || typeof choice.name !== "string")
+    fail("toolChoice.name must name a tool in request.tools");
+  if (!request.tools?.some((tool) => tool.function.name === choice.name))
+    fail("toolChoice.name must name a tool in request.tools");
+}
+
+function validateTemperatureMode(
+  request: ChatRequest,
+  provider: string,
+  field: string,
+  fail: (message: string) => never,
+): void {
+  if (field !== "temperature") return;
+  const reasoning = provider === "anthropic" && request.requestReasoning;
+  const reasoningModel =
+    provider === "openai" && /^(gpt-5|o[134])/.test(request.model);
+  if (reasoning || reasoningModel)
     fail(
       "temperature is not supported with the selected reasoning mode/model; omit it",
     );
-  const upper = provider === "anthropic" || provider === "bedrock" ? 1 : 2;
+}
+
+function validateOptionNumber(
+  value: unknown,
+  provider: string,
+  field: string,
+  fail: (message: string) => never,
+): void {
+  const upper = field === "temperature" ? temperatureUpper(provider) : Infinity;
   if (
-    value !== undefined &&
-    (typeof value !== "number" ||
-      !Number.isFinite(value) ||
-      value < 0 ||
-      (field === "temperature" && value > upper))
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > upper
   )
-    fail(
-      `${field} must be a finite number between 0 and ${field === "temperature" ? upper : "Infinity"}`,
-    );
+    fail(`${field} must be a finite number between 0 and ${upper}`);
+}
+
+function temperatureUpper(provider: string): number {
+  return ["anthropic", "bedrock"].includes(provider) ? 1 : 2;
 }
 
 export function requestOptionFields(
@@ -117,15 +152,25 @@ export function requestOptionFields(
     fields.temperature = request.providerOptions.temperature;
   const choice = request.toolChoice;
   if (choice !== undefined)
-    fields.tool_choice =
-      typeof choice === "object"
-        ? transport === "messages"
-          ? { type: "tool", name: choice.name }
-          : transport === "responses"
-            ? { type: "function", name: choice.name }
-            : { type: "function", function: { name: choice.name } }
-        : transport === "messages"
-          ? { type: choice === "required" ? "any" : choice }
-          : choice;
+    fields.tool_choice = serializeToolChoice(choice, transport);
   return fields;
+}
+
+function serializeToolChoice(
+  choice: NonNullable<ChatRequest["toolChoice"]>,
+  transport: RequestTransport,
+): unknown {
+  if (typeof choice !== "object") {
+    if (transport === "messages")
+      return { type: choice === "required" ? "any" : choice };
+    return choice;
+  }
+  switch (transport) {
+    case "messages":
+      return { type: "tool", name: choice.name };
+    case "responses":
+      return { type: "function", name: choice.name };
+    default:
+      return { type: "function", function: { name: choice.name } };
+  }
 }

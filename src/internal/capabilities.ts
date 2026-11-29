@@ -27,20 +27,7 @@ export function describeModelCapabilities(
   provider: string,
   model: string,
 ): import("../interface.js").ModelCapabilities {
-  const transport =
-    provider === "anthropic"
-      ? "messages"
-      : provider === "bedrock"
-        ? "converse_stream"
-        : provider === "ollama"
-          ? "ollama_chat"
-          : provider === "openai-chatgpt"
-            ? "chatgpt_responses"
-            : provider === "openai" || provider === "meta"
-              ? "responses"
-              : provider === "xai"
-                ? "chat_completions_or_responses"
-                : "chat_completions";
+  const transport = providerTransports[provider] ?? "chat_completions";
   const known =
     provider === "anthropic" && /^claude-(sonnet|opus|haiku)-4/.test(model);
   return {
@@ -66,5 +53,26 @@ export function describeModelCapabilities(
       outputTokenLimit:
         provider === "openai-chatgpt" ? "unsupported" : "supported",
     },
+  };
+}
+
+const providerTransports: Record<string, string> = {
+  anthropic: "messages",
+  bedrock: "converse_stream",
+  ollama: "ollama_chat",
+  "openai-chatgpt": "chatgpt_responses",
+  openai: "responses",
+  meta: "responses",
+  xai: "chat_completions_or_responses",
+};
+
+export function withModelCapabilities(
+  capabilities: ProviderCapabilities,
+  provider: string,
+  model: string,
+): ProviderCapabilities {
+  return {
+    ...capabilities,
+    features: describeModelCapabilities(provider, model),
   };
 }
