@@ -574,6 +574,16 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
     return res;
   }
 
+  private *flushGeminiStreamEvents(): Iterable<ChatStreamEvent> {
+    const content = this.flushGeminiStreamContentBuffer();
+    if (content.thinking.length > 0) {
+      yield { type: "thinking_delta", delta: content.thinking };
+    }
+    if (content.assistant.length > 0) {
+      yield { type: "assistant_text", delta: content.assistant };
+    }
+  }
+
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
     request = { ...request, model: request.model || this.model };
     validateRequestOptions(request, this.name, "chat_completions");
@@ -598,19 +608,7 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
         }
       }
 
-      const flushedContent = this.flushGeminiStreamContentBuffer();
-      if (flushedContent.thinking.length > 0) {
-        yield {
-          type: "thinking_delta",
-          delta: flushedContent.thinking,
-        };
-      }
-      if (flushedContent.assistant.length > 0) {
-        yield {
-          type: "assistant_text",
-          delta: flushedContent.assistant,
-        };
-      }
+      yield* this.flushGeminiStreamEvents();
 
       const toolCallsEvent = this.buildGeminiToolCallsEvent(toolCallsByIndex);
       if (toolCallsEvent) {
