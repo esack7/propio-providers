@@ -1,4 +1,5 @@
-import { createProvider } from "../factory.js";
+import { readFileSync } from "node:fs";
+import { providerTypes, createProvider } from "../factory.js";
 import type { ProviderConfig } from "../config.js";
 
 const rows = [
@@ -40,17 +41,82 @@ test.each(rows)("factory matrix: %s", (mode, model, transport, mechanism) => {
   const features = provider.getCapabilities().features!;
   expect(features.model).toBe(model);
   expect(features.transport).toBe(transport);
-  if (mechanism) expect(features.promptCaching.mechanisms).toContain(mechanism);
-  else expect(features.promptCaching.readTokens).toBe("unknown");
-  for (const field of [
-    "toolCalling",
-    "parallelToolCalls",
-    "exposedReasoning",
-    "structuredOutput",
-    "usage",
-  ] as const)
-    expect(["supported", "unsupported", "unknown"]).toContain(features[field]);
+  const controls: Record<string, string[]> = {
+    anthropic: ["cacheCheckpoint"],
+    bedrock: ["cacheCheckpoint"],
+    ollama: [],
+    openrouter: ["sessionId"],
+    openai: ["promptCacheKey", "promptCacheRetention"],
+    "openai-chatgpt": [],
+    meta: ["promptCacheKey", "promptCacheRetention"],
+    gemini: ["cachedContent"],
+    xai: ["conversationId"],
+    cloudflare: ["sessionAffinity"],
+  };
+  expect(features.promptCaching).toEqual({
+    support:
+      mode === "ollama" || mode === "openai-chatgpt" ? "unknown" : "supported",
+    mechanisms:
+      mode === "bedrock"
+        ? ["implicit", "checkpoint"]
+        : mode === "gemini"
+          ? ["implicit", "reference"]
+          : mechanism
+            ? [mechanism]
+            : [],
+    controls: controls[mode],
+    readTokens: mode === "ollama" ? "unknown" : "supported",
+    writeTokens: ["anthropic", "bedrock", "openrouter"].includes(mode)
+      ? "supported"
+      : "unknown",
+  });
+  expect(features.requestControls).toEqual({
+    toolChoice: ["ollama", "openai-chatgpt"].includes(mode)
+      ? "unsupported"
+      : "supported",
+    outputTokenLimit: mode === "openai-chatgpt" ? "unsupported" : "supported",
+  });
+  expect({
+    toolCalling: features.toolCalling,
+    parallelToolCalls: features.parallelToolCalls,
+    exposedReasoning: features.exposedReasoning,
+    structuredOutput: features.structuredOutput,
+    usage: features.usage,
+  }).toEqual({
+    toolCalling: mode === "anthropic" ? "supported" : "unknown",
+    parallelToolCalls: mode === "anthropic" ? "supported" : "unknown",
+    exposedReasoning: mode === "anthropic" ? "supported" : "unknown",
+    structuredOutput: "unknown",
+    usage: "supported",
+  });
   expect(provider.getCapabilities("unknown-model").features?.model).toBe(
     "unknown-model",
   );
+});
+
+test("matrix covers factory types, access modes and README rows", () => {
+  expect(rows.map(([mode]) => mode).sort()).toEqual(
+    [...providerTypes, "openai-chatgpt"].sort(),
+  );
+  const readme = readFileSync(
+    new URL("../../README.md", import.meta.url),
+    "utf8",
+  );
+  const table = readme.split("## Adapter cache matrix")[1]!.split("\n\n")[2]!;
+  const labels = [
+    "Anthropic Messages",
+    "Bedrock ConverseStream",
+    "Ollama chat",
+    "OpenRouter chat",
+    "OpenAI API Responses",
+    "OpenAI ChatGPT Responses",
+    "Meta Responses",
+    "Gemini compatibility chat",
+    "xAI chat / Responses",
+    "Cloudflare Workers AI chat",
+  ];
+  expect(table.split("\n").filter((line) => line.startsWith("|")).length).toBe(
+    rows.length + 2,
+  );
+  for (const label of labels) expect(table).toContain(label);
 });

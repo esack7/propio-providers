@@ -143,12 +143,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
 
   private supportsRouteCheckpoint(models: string[]): boolean {
     if (
-      this.providerRouting?.allowFallbacks === false &&
-      this.providerRouting.order?.length === 1 &&
-      models.some(
-        (model) =>
-          model.split("/")[0] !==
-          this.providerRouting!.order![0]!.toLowerCase(),
+      !this.getRouteCaches(models).every((cache) =>
+        cache.mechanisms.includes("checkpoint"),
       )
     )
       return false;
@@ -297,6 +293,14 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
                 message.content.trim().length > 0,
             );
         }
+        body.messages = (
+          body.messages as Array<Record<string, unknown>>
+        ).filter(
+          (message) =>
+            message.role !== "system" ||
+            typeof message.content !== "string" ||
+            message.content.trim().length > 0,
+        );
         if (
           request.providerOptions?.provider === "openrouter" &&
           request.providerOptions.sessionId

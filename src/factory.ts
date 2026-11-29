@@ -174,6 +174,18 @@ function instantiateProvider(
 }
 
 /** Preserve the concrete adapter while applying exact-model capability declarations. */
+export const providerTypes = [
+  "ollama",
+  "bedrock",
+  "openrouter",
+  "openai",
+  "meta",
+  "gemini",
+  "xai",
+  "cloudflare",
+  "anthropic",
+] as const;
+
 export function createProvider(
   config: ProviderConfig,
   modelKey?: string,
@@ -182,22 +194,12 @@ export function createProvider(
   retryConfig?: ProviderRetryConfig,
   runtimeOptions?: ProviderRuntimeOptions,
 ): LLMProvider {
-  if (
-    ![
-      "ollama",
-      "bedrock",
-      "openrouter",
-      "openai",
-      "meta",
-      "gemini",
-      "xai",
-      "cloudflare",
-      "anthropic",
-    ].includes(config.type)
-  )
+  if (!(providerTypes as readonly string[]).includes(config.type))
     throw new Error(
-      `Unknown provider type: "${config.type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
+      `Unknown provider type: "${config.type}". Valid providers: ${providerTypes.join(", ")}`,
     );
+  if (!Array.isArray(config.models))
+    throw new Error("Provider models must be an array");
   for (const model of config.models)
     validateModelCapabilities(model.capabilities);
   const provider = instantiateProvider(
@@ -359,7 +361,7 @@ function instantiateChatProvider(
     }
     default:
       throw new Error(
-        `Unknown provider type: "${config.type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
+        `Unknown provider type: "${config.type}". Valid providers: ${providerTypes.join(", ")}`,
       );
   }
 }

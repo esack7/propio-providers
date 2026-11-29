@@ -1,7 +1,7 @@
 // Opt-in only: caller selects configuration, account binding, and exact model.
 import { readFile } from "node:fs/promises";
 import { createProvider } from "../dist/index.js";
-const [file, model] = process.argv.slice(2);
+const [file, model, prefixTokensArg = "4096"] = process.argv.slice(2);
 if (!file || !model)
   throw new Error(
     "Usage: node scripts/cache-probe.mjs provider.json exact-model-id",
@@ -14,8 +14,23 @@ if (config.auth?.mode === "chatgpt")
     "Plan access requires the application's caller-owned credential source",
   );
 const provider = createProvider(config, model);
+const prefixTokens = Number(prefixTokensArg);
+const selected = config.models.find((entry) => entry.key === model);
+if (
+  !Number.isSafeInteger(prefixTokens) ||
+  prefixTokens < 1 ||
+  prefixTokens > Math.min(16000, selected.contextWindowTokens - 1024)
+)
+  throw new Error(
+    "prefix tokens must fit the selected context minus 1024, capped at 16000",
+  );
+const cacheCheckpoint = provider
+  .getCapabilities(model)
+  .features?.promptCaching.controls.includes("cacheCheckpoint")
+  ? { systemMessageIndex: 0 }
+  : undefined;
 const messages = [
-  { role: "system", content: "Use this synthetic reference. ".repeat(5000) },
+  { role: "system", content: " reference".repeat(prefixTokens) },
   { role: "user", content: "Reply OK." },
 ];
 for (let step = 1; step <= 2; step++) {
@@ -23,6 +38,7 @@ for (let step = 1; step <= 2; step++) {
   for await (const event of provider.streamChat({
     model,
     messages,
+    cacheCheckpoint,
     onTraceEvent: (event) => {
       if (event.type === "provider_usage_reported") usage.push(event);
     },

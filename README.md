@@ -376,10 +376,6 @@ The source runs before each request attempt and must durably persist rotating cr
 
 Text is supported; images and hosted tools are explicitly rejected pending verification. Safe plan-specific `ChatGptPlanError` metadata includes code/status/request ID. Generic HTTP authentication, missing-model, invalid-request and rate-limit failures retain their existing typed provider errors; context-length and invalid-subscriber codes are typed too. Generic HTTP 429 admission failures can retry within the caller's retry budget; plan usage limits and ambiguous transport failures do not replay. Usage included in a failed stream is traced without admitting tools or recording successful completion. Plan limits link to [Manage usage](https://chatgpt.com/settings/usage), and do not trigger billing changes.
 
-## License
-
-MIT
-
 ## Adapter cache matrix
 
 All rows are **experimental**: credential-free request/usage fixtures are evidence
@@ -387,24 +383,31 @@ of serialization only. No live model/account/region combination is verified here
 `adapterCacheMatrix.test.ts` constructs all ten modes through the public factory.
 Unknown models remain usable; unknown capability values require ordinary defaults.
 
-| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility                                                       |
-| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
-| Anthropic Messages         | Bounded Claude 4 IDs, including Opus 4.1                      | Stable checkpoint, 5m/1h                   | Reported reads/writes                                                  |
-| Bedrock ConverseStream     | Listed Claude and Nova IDs; region/profile dependent          | Checkpoint; Nova 5m only                   | Explicit reads/writes when returned; Nova implicit reuse can omit both |
-| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown            |
-| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned            |
-| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown                                         |
-| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown                                         |
-| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown                          |
-| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                            |
-| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                                         |
-| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown                                         |
+| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility Status / evidence                                                                                 |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Anthropic Messages         | Bounded Claude IDs, including 5.5 and Opus 4.1                | Stable checkpoint, 5m/1h                   | Reported reads/writes Experimental; credential-free fixtures only                                                  |
+| Bedrock ConverseStream     | Listed Claude and Nova IDs; region/profile dependent          | Checkpoint; Nova 5m only                   | Explicit reads/writes when returned; Nova implicit reuse can omit both Experimental; credential-free fixtures only |
+| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown Experimental; credential-free fixtures only            |
+| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned Experimental; credential-free fixtures only            |
+| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
+| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
+| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown Experimental; credential-free fixtures only                          |
+| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream Experimental; credential-free fixtures only                            |
+| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
+| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
 
 Explicit Ollama `host` takes precedence over ambient `OLLAMA_HOST` and is preserved
 verbatim even with `IS_SANDBOX=true`. Omitted hosts retain ambient and sandbox defaults.
 Construction and streaming do not modify either environment variable.
+This is a breaking sandbox behavior change: explicit localhost is no longer
+rewritten to host.docker.internal, and OLLAMA_HOST cannot override it. Before
+agent adoption, update the sandbox configuration/host resolution to select a
+container-reachable explicit endpoint (or omit host and use OLLAMA_HOST).
 
-The bounded native checkpoint list is intentionally conservative. Opus 4.1 and
+The bounded native checkpoint list is intentionally conservative. The linked
+Anthropic and AWS guides were checked on 2026-11-28: the resolver includes
+Opus/Sonnet/Haiku 5.5, Opus/Sonnet 5, Opus 4.7/4.8 and Fable/Mythos 5 variants.
+These are documented eligibility assertions, not live availability verification. Opus 4.1 and
 original Claude 4 IDs describe historical support, not current availability on
 Anthropic-operated platforms; consult the linked Anthropic guide for retirement
 and current models. New model families require resolver evidence before controls
@@ -412,9 +415,16 @@ are accepted. Bedrock explicit Nova counters and implicit Nova counter absence
 are distinct: never infer a zero from omitted metadata.
 
 For an explicitly selected API configuration and model, build then run
-`npm run probe:cache -- /private/path/provider.json exact-model-id`.
+`npm run probe:cache -- /private/path/provider.json exact-model-id [prefix-tokens]`.
+The optional synthetic prefix size defaults to approximately 4096 tokens (repeated words),
+is bounded by configured context and 16000 tokens, and must be adjusted for actual
+model tokenization/minimums. Eligible checkpoint paths set a stable checkpoint.
 The probe performs two paid requests with a synthetic prefix and prints only usage
 records. It uses the supplied credential/region/endpoint selection without account
 discovery. Plan mode requires the application's credential source and is rejected.
 This prefix probe does not establish live tool-turn or agent /usage acceptance;
 those gates remain pending. Do not store credentials or raw config in receipts.
+
+## License
+
+MIT

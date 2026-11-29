@@ -341,20 +341,20 @@ export function validateOpenAiAuthConfig(provider: {
 
 export function validateModelCapabilities(value: unknown): void {
   if (value === undefined) return;
-  if (
-    !isPlainObject(value) ||
-    Object.entries(value).some(
-      ([field, support]) =>
-        ![
-          "toolCalling",
-          "parallelToolCalls",
-          "exposedReasoning",
-          "structuredOutput",
-        ].includes(field) ||
-        !["supported", "unsupported", "unknown"].includes(String(support)),
+  if (!isPlainObject(value))
+    throw new Error("Invalid model capabilities: expected an object");
+  for (const [field, support] of Object.entries(value)) {
+    if (
+      ![
+        "toolCalling",
+        "parallelToolCalls",
+        "exposedReasoning",
+        "structuredOutput",
+      ].includes(field) ||
+      !["supported", "unsupported", "unknown"].includes(String(support))
     )
-  )
-    throw new Error(
-      "Invalid model capabilities: expected an object of supported, unsupported or unknown declarations",
-    );
+      throw new Error(
+        `Invalid model capabilities.${field}: expected a recognized field with supported, unsupported or unknown value`,
+      );
+  }
 }
