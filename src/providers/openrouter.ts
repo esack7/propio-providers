@@ -701,9 +701,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
           request.toolChoice !== "auto" &&
           request.toolChoice !== "none"
         ) {
-          throw new ProviderInvalidRequestError(
-            "OpenRouter cannot retry without tools while explicit toolChoice is required",
-          );
+          return;
         }
         dropTools = true;
         emitProviderRequestMutation({

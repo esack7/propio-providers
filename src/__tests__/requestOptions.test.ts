@@ -24,7 +24,10 @@ beforeAll(async () => {
   ({ createProvider } = await import("../factory.js"));
 });
 import type { ChatRequest } from "../types.js";
-import { ProviderInvalidRequestError } from "../types.js";
+import {
+  ProviderInvalidRequestError,
+  ProviderRateLimitError,
+} from "../types.js";
 import {
   requestOptionFields,
   validateRequestOptions,
@@ -431,6 +434,51 @@ describe("additional HTTP request paths", () => {
         const body = JSON.parse(fetch.mock.calls[0][1]?.body as string);
         expect(body).not.toHaveProperty("tools");
         expect(body).not.toHaveProperty("tool_choice");
+      } finally {
+        fetch.mockRestore();
+      }
+    },
+  );
+  test.each(["required", { name: "lookup" }] as const)(
+    "OpenRouter preserves forced choice %j through persistent rate limits",
+    async (toolChoice) => {
+      const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ error: { message: "busy" } }), {
+            status: 429,
+          }),
+      );
+      try {
+        const provider = createProvider(
+          {
+            name: "router",
+            type: "openrouter",
+            apiKey: "fixture",
+            models: [
+              { name: "Fixture", key: "fixture", contextWindowTokens: 8192 },
+            ],
+            defaultModel: "fixture",
+          },
+          undefined,
+          undefined,
+          false,
+          { maxRetries: 1, consecutive529Limit: 3 },
+        );
+        await expect(
+          drain(provider.streamChat({ ...request, toolChoice })),
+        ).rejects.toBeInstanceOf(ProviderRateLimitError);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        const bodies = fetch.mock.calls.map((call) =>
+          JSON.parse(call[1]?.body as string),
+        );
+        expect(bodies[0]).toMatchObject({
+          tools: expect.any(Array),
+          tool_choice:
+            typeof toolChoice === "string"
+              ? toolChoice
+              : { type: "function", function: { name: "lookup" } },
+        });
+        expect(bodies[1]).toEqual(bodies[0]);
       } finally {
         fetch.mockRestore();
       }
