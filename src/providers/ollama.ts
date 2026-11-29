@@ -99,36 +99,14 @@ export class OllamaProvider extends BaseProvider {
     onDiagnosticEvent?: ProviderDiagnosticListener;
   }) {
     super(options);
-    const isSandbox = process.env.IS_SANDBOX === "true";
-
-    // Priority: OLLAMA_HOST (no conversion) > options.host (with conversion) > default (mode-specific)
+    // Explicit endpoints belong to this instance and are never rewritten.
     const host =
-      process.env.OLLAMA_HOST || this.resolveHost(options.host, isSandbox);
-
-    this.ollama = new Ollama({ host });
-  }
-
-  /**
-   * Resolve host with smart localhost→host.docker.internal conversion for sandbox mode
-   */
-  private resolveHost(
-    configuredHost: string | undefined,
-    isSandbox: boolean,
-  ): string {
-    // If no host configured, use mode-specific default
-    if (!configuredHost) {
-      return isSandbox
+      options.host ??
+      process.env.OLLAMA_HOST ??
+      (process.env.IS_SANDBOX === "true"
         ? "http://host.docker.internal:11434"
-        : "http://localhost:11434";
-    }
-
-    // If host contains localhost and we're in sandbox, convert to host.docker.internal
-    if (isSandbox && configuredHost.includes("localhost")) {
-      return configuredHost.replace("localhost", "host.docker.internal");
-    }
-
-    // Otherwise use as-is
-    return configuredHost;
+        : "http://localhost:11434");
+    this.ollama = new Ollama({ host });
   }
 
   private isRetryableError(err: unknown): boolean {

@@ -129,6 +129,7 @@ function validateProviderModel(
     model.contextWindowTokens,
     `Provider "${providerName}" model "${model.key}" contextWindowTokens`,
   );
+  validateModelCapabilities(model.capabilities);
   validateUniqueModelKey(providerName, model.key, seenModelKeys);
 }
 
@@ -334,6 +335,26 @@ export function validateOpenAiAuthConfig(provider: {
     if (provider.apiKey !== undefined)
       throw new Error(
         "ChatGPT access cannot include an API key; choose billing explicitly.",
+      );
+  }
+}
+
+export function validateModelCapabilities(value: unknown): void {
+  if (value === undefined) return;
+  if (!isPlainObject(value))
+    throw new Error("Invalid model capabilities: expected an object");
+  for (const [field, support] of Object.entries(value)) {
+    if (
+      ![
+        "toolCalling",
+        "parallelToolCalls",
+        "exposedReasoning",
+        "structuredOutput",
+      ].includes(field) ||
+      !["supported", "unsupported", "unknown"].includes(String(support))
+    )
+      throw new Error(
+        `Invalid model capabilities.${field}: expected a recognized field with supported, unsupported or unknown value`,
       );
   }
 }

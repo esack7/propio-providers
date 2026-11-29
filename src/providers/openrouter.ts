@@ -142,6 +142,12 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   }
 
   private supportsRouteCheckpoint(models: string[]): boolean {
+    if (
+      !this.getRouteCaches(models).every((cache) =>
+        cache.mechanisms.includes("checkpoint"),
+      )
+    )
+      return false;
     const mechanism = checkpointSupport("openrouter", models[0]!);
     return (
       mechanism !== undefined &&
@@ -158,10 +164,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       ...new Set([model || this.model, ...(this.fallbackModels ?? [])]),
     ];
     const result = super.getCapabilities(models[0]);
-    if (!result.features || models.length < 2) return result;
-    const caches = models.map(
-      (key) => super.getCapabilities(key).features!.promptCaching,
-    );
+    if (!result.features) return result;
+    const caches = this.getRouteCaches(models);
     const first = caches[0]!;
     const mechanisms = first.mechanisms.filter(
       (value) =>
@@ -189,6 +193,32 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         },
       },
     };
+  }
+
+  private getRouteCaches(models: string[]) {
+    const modelCaches = models.map(
+      (key) => super.getCapabilities(key).features!.promptCaching,
+    );
+    // An upstream order is a preference unless fallbacks are disabled. Only
+    // refine model evidence when routing is pinned to its native upstream.
+    const pinnedOrder =
+      this.providerRouting?.allowFallbacks === false &&
+      this.providerRouting.order?.length
+        ? this.providerRouting.order
+        : undefined;
+    const nonNative = pinnedOrder?.some((upstream) =>
+      models.some(
+        (key) => key.split("/")[0]?.toLowerCase() !== upstream.toLowerCase(),
+      ),
+    );
+    return nonNative
+      ? modelCaches.map((cache) => ({
+          ...cache,
+          support: "unknown" as const,
+          mechanisms: [],
+          controls: cache.controls.filter((field) => field === "sessionId"),
+        }))
+      : modelCaches;
   }
 
   private emitDiagnostic(event: ProviderDiagnosticEvent): void {
@@ -263,6 +293,14 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
             },
           );
         }
+        body.messages = (
+          body.messages as Array<Record<string, unknown>>
+        ).filter(
+          (message) =>
+            message.role !== "system" ||
+            typeof message.content !== "string" ||
+            message.content.trim().length > 0,
+        );
         if (
           request.providerOptions?.provider === "openrouter" &&
           request.providerOptions.sessionId

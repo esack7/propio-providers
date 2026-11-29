@@ -602,3 +602,81 @@ test("Cloudflare undocumented models retain unknown cache eligibility", () => {
     controls: ["sessionAffinity"],
   });
 });
+
+test.each([
+  ["bedrock"],
+  ["amazon-bedrock", "google-vertex"],
+  ["anthropic", "amazon-bedrock"],
+])(
+  "OpenRouter pinned non-native order %j keeps cache eligibility unknown",
+  async (...order) => {
+    const mock = transport();
+    const model = "anthropic/claude-sonnet-4.6";
+    const provider = fixture("openrouter", model, undefined, {
+      order,
+      allowFallbacks: false,
+    });
+    expect(provider.getCapabilities().features?.promptCaching).toEqual({
+      support: "unknown",
+      mechanisms: [],
+      controls: ["sessionId"],
+      readTokens: "supported",
+      writeTokens: "supported",
+    });
+    await expect(
+      drain(provider, {
+        model,
+        messages: [{ role: "system", content: "stable" }],
+        cacheCheckpoint: { systemMessageIndex: 0 },
+      }),
+    ).rejects.toThrow("checkpoint");
+    expect(mock).not.toHaveBeenCalled();
+  },
+);
+
+test.each([false, true])(
+  "OpenRouter omits empty systems with checkpoint=%s",
+  async (checkpoint) => {
+    const mock = transport();
+    const model = "anthropic/claude-sonnet-4.6";
+    await drain(fixture("openrouter", model), {
+      model,
+      messages: [
+        { role: "system", content: " " },
+        { role: "system", content: "stable" },
+        { role: "system", content: "" },
+        { role: "user", content: "runtime" },
+      ],
+      ...(checkpoint ? { cacheCheckpoint: { systemMessageIndex: 1 } } : {}),
+    });
+    const body = JSON.parse(mock.mock.calls[0][1].body);
+    expect(body.messages).toEqual([
+      {
+        role: "system",
+        content: checkpoint
+          ? [
+              {
+                type: "text",
+                text: "stable",
+                cache_control: { type: "ephemeral" },
+              },
+            ]
+          : "stable",
+      },
+      { role: "user", content: "runtime" },
+    ]);
+  },
+);
+
+test("OpenRouter rejects an empty checkpoint boundary before I/O", async () => {
+  const mock = transport();
+  const model = "anthropic/claude-sonnet-4.6";
+  await expect(
+    drain(fixture("openrouter", model), {
+      model,
+      messages: [{ role: "system", content: " " }],
+      cacheCheckpoint: { systemMessageIndex: 0 },
+    }),
+  ).rejects.toThrow("nonempty");
+  expect(mock).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import { geminiCacheEligible } from "./capabilities.js";
 import { validateResponsesCacheOptions } from "./responsesCaching.js";
 import { validateCacheCheckpoint } from "./cacheCheckpoints.js";
 import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
@@ -274,6 +275,6 @@ function validateCachedContent(
     fail(
       "cachedContent owns system instructions and tools; omit system messages and tools supplied by the resource",
     );
-  if (!/^gemini-(?:2\.5|3)[.-]/.test(request.model))
+  if (!geminiCacheEligible(request.model))
     fail("cachedContent requires a documented Gemini caching model");
 }

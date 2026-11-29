@@ -1,4 +1,7 @@
-import { validateOpenAiAuthConfig } from "./configValidation.js";
+import {
+  validateModelCapabilities,
+  validateOpenAiAuthConfig,
+} from "./configValidation.js";
 import { OpenAiSubscriptionProvider } from "./providers/openaiSubscription.js";
 
 import { ProviderInvalidRequestError } from "./types.js";
@@ -170,6 +173,18 @@ function instantiateProvider(
   }
 }
 
+export const providerTypes = [
+  "ollama",
+  "bedrock",
+  "openrouter",
+  "openai",
+  "meta",
+  "gemini",
+  "xai",
+  "cloudflare",
+  "anthropic",
+] as const;
+
 /** Preserve the concrete adapter while applying exact-model capability declarations. */
 export function createProvider(
   config: ProviderConfig,
@@ -179,6 +194,14 @@ export function createProvider(
   retryConfig?: ProviderRetryConfig,
   runtimeOptions?: ProviderRuntimeOptions,
 ): LLMProvider {
+  if (!(providerTypes as readonly string[]).includes(config.type))
+    throw new Error(
+      `Unknown provider type: "${config.type}". Valid providers: ${providerTypes.join(", ")}`,
+    );
+  if (!Array.isArray(config.models))
+    throw new Error("Provider models must be an array");
+  for (const model of config.models)
+    validateModelCapabilities(model.capabilities);
   const provider = instantiateProvider(
     config,
     modelKey,
@@ -193,22 +216,6 @@ export function createProvider(
   const declarations = new Map(
     config.models.map((model) => [model.key, { ...model.capabilities }]),
   );
-  for (const declaration of declarations.values()) {
-    for (const [field, value] of Object.entries(declaration)) {
-      if (
-        ![
-          "toolCalling",
-          "parallelToolCalls",
-          "exposedReasoning",
-          "structuredOutput",
-        ].includes(field) ||
-        !["supported", "unsupported", "unknown"].includes(value)
-      )
-        throw new Error(
-          `Invalid model capability ${field}: expected supported, unsupported or unknown`,
-        );
-    }
-  }
   provider.getCapabilities = (requestedModel) => {
     const model = requestedModel || selectedModel;
     const capabilities = describe(model);
@@ -354,7 +361,7 @@ function instantiateChatProvider(
     }
     default:
       throw new Error(
-        `Unknown provider type: "${config.type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
+        `Unknown provider type: "${config.type}". Valid providers: ${providerTypes.join(", ")}`,
       );
   }
 }

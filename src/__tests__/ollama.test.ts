@@ -113,12 +113,12 @@ describe("OllamaProvider", () => {
       });
     });
 
-    it("should prioritize environment variable over explicit host", () => {
+    it("should prioritize explicit host over environment variable", () => {
       withOllamaEnv({ host: "http://env-host:11434" }, () => {
         const host = "http://explicit-host:11434";
         createTestProvider({ host });
         expect(mockOllamaConstructor).toHaveBeenCalledWith({
-          host: "http://env-host:11434",
+          host: "http://explicit-host:11434",
         });
       });
     });
@@ -149,12 +149,12 @@ describe("OllamaProvider", () => {
       });
     });
 
-    it("should convert localhost to host.docker.internal in sandbox", () => {
+    it("should preserve explicit localhost in sandbox", () => {
       withOllamaEnv({ sandbox: "true" }, () => {
         const host = "http://localhost:12345";
         createTestProvider({ host });
         expect(mockOllamaConstructor).toHaveBeenCalledWith({
-          host: "http://host.docker.internal:12345",
+          host: "http://localhost:12345",
         });
       });
     });
