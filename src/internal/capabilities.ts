@@ -1,3 +1,4 @@
+import { checkpointSupport } from "./cacheCheckpoints.js";
 import type { ProviderCapabilities } from "../interface.js";
 
 export function validateContextWindowTokens(
@@ -30,6 +31,7 @@ export function describeModelCapabilities(
   const transport = providerTransports[provider] ?? "chat_completions";
   const known =
     provider === "anthropic" && /^claude-(sonnet|opus|haiku)-4/.test(model);
+  const checkpoint = checkpointSupport(provider, model);
   return {
     model,
     transport,
@@ -38,11 +40,24 @@ export function describeModelCapabilities(
     exposedReasoning: known ? "supported" : "unknown",
     structuredOutput: "unknown",
     promptCaching: {
-      support: "unknown",
-      mechanisms: [],
-      controls: [],
-      readTokens: provider === "ollama" ? "unsupported" : "unknown",
-      writeTokens: provider === "ollama" ? "unsupported" : "unknown",
+      support: checkpoint ? "supported" : "unknown",
+      mechanisms:
+        checkpoint === "nova"
+          ? ["implicit", "checkpoint"]
+          : checkpoint
+            ? ["checkpoint"]
+            : [],
+      controls: checkpoint ? ["cacheCheckpoint"] : [],
+      readTokens: checkpoint
+        ? "supported"
+        : provider === "ollama"
+          ? "unsupported"
+          : "unknown",
+      writeTokens: checkpoint
+        ? "supported"
+        : provider === "ollama"
+          ? "unsupported"
+          : "unknown",
     },
     usage: "supported",
     requestControls: {

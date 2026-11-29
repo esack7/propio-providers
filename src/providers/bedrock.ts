@@ -52,7 +52,11 @@ export class BedrockProvider extends BaseProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
-    validateRequestOptions(request, this.name, "converse_stream");
+    validateRequestOptions(
+      { ...request, model: request.model || this.model },
+      this.name,
+      "converse_stream",
+    );
     try {
       const input = this.createConverseStreamInput(request);
       const command = new ConverseStreamCommand(input);
@@ -157,7 +161,21 @@ export class BedrockProvider extends BaseProvider {
   private createConverseStreamInput(
     request: ChatRequest,
   ): ConverseStreamCommand["input"] {
-    const systemMessage = request.messages.find((m) => m.role === "system");
+    const systemMessages = request.messages.filter((m) => m.role === "system");
+    const system: NonNullable<ConverseStreamCommand["input"]["system"]> = [];
+    systemMessages.forEach((message, index) => {
+      system.push({ text: message.content });
+      if (index === request.cacheCheckpoint?.systemMessageIndex) {
+        system.push({
+          cachePoint: {
+            type: "default",
+            ...(request.cacheCheckpoint.ttl === "1h"
+              ? { ttl: "1h" as const }
+              : {}),
+          },
+        });
+      }
+    });
     const messages = request.messages
       .filter((m) => m.role !== "system")
       .map((msg) => this.chatMessageToBedrockMessage(msg));
@@ -170,7 +188,7 @@ export class BedrockProvider extends BaseProvider {
     return {
       modelId: request.model || this.model,
       messages: messages as any,
-      system: systemMessage ? [{ text: systemMessage.content }] : undefined,
+      system: system.length ? system : undefined,
       toolConfig: this.requestToolConfig(request, toolConfig),
       inferenceConfig: this.requestInferenceConfig(request),
     };

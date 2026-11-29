@@ -1,6 +1,18 @@
 import { createProvider } from "../factory.js";
 import type { ProviderConfig } from "../config.js";
 
+const transports: Record<string, string> = {
+  anthropic: "messages",
+  bedrock: "converse_stream",
+  ollama: "ollama_chat",
+  openrouter: "chat_completions",
+  openai: "responses",
+  meta: "responses",
+  gemini: "chat_completions",
+  xai: "chat_completions_or_responses",
+  cloudflare: "chat_completions",
+};
+
 const types = [
   "anthropic",
   "bedrock",
@@ -29,7 +41,10 @@ describe("factory capability contract", () => {
     const capabilities = provider.getCapabilities();
     expect(capabilities.contextWindowTokens).toBe(8192);
     expect(capabilities.features?.model).toBe("fixture-model");
+    expect(capabilities.features?.transport).toBe(transports[type]);
     const unknown = provider.getCapabilities("unknown-future-model").features!;
+    expect(unknown.model).toBe("unknown-future-model");
+    expect(unknown.transport).toBe(transports[type]);
     expect(unknown.toolCalling).toBe("unknown");
     expect(unknown.parallelToolCalls).toBe("unknown");
     expect(unknown.exposedReasoning).toBe("unknown");

@@ -1,3 +1,4 @@
+import { validateCacheCheckpoint } from "./cacheCheckpoints.js";
 import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
 
 export type RequestTransport =
@@ -23,6 +24,7 @@ export function validateRequestOptions(
       request.maxOutputTokens <= 0)
   )
     fail("maxOutputTokens must be a positive safe integer");
+  validateCacheCheckpoint(request, provider);
   validateToolChoice(request, transport, fail);
   if (
     transport === "chatgpt_responses" &&

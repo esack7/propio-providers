@@ -122,6 +122,71 @@ The provider reads only the namespaced `META_API_KEY` environment variable; it d
 
 `ProviderCapabilities.supportsSyntheticToolCallHistory` is `false` for providers (currently Gemini) that reject caller-fabricated assistant tool-call history; callers should inline such content into a user message instead.
 
+### Model capabilities and request controls
+
+`getCapabilities(modelKey?)` describes the selected model and adapter transport in
+`features`, independently reporting tools, parallel calls, exposed reasoning,
+structured output, caching mechanisms/controls/counters, and usage. Capability
+values are `supported`, `unsupported`, or `unknown`. Missing legacy `features` and
+`unknown` mean consumers should send an ordinary prompt without optional feature
+controls; they do not mean a reported zero or verified support. Usage support
+means the adapter can observe counters when returned, not that every stream
+reports them. Cache descriptions are conservative for models outside the native checkpoint allowlist.
+
+Model entries may optionally declare `capabilities` for `toolCalling`,
+`parallelToolCalls`, `exposedReasoning`, and `structuredOutput`, using those same
+three values. These are caller-maintained assertions for the exact configured
+model and transport, not live discovery. Unknown/fallback model keys never inherit
+another model's declarations. Existing model lists require no changes.
+
+`ChatRequest.toolChoice` accepts `auto`, `none`, `required`, or `{ name: "lookup" }`.
+Named choices must reference a tool in `request.tools`. `maxOutputTokens` accepts a
+positive safe integer. Omission preserves each adapter's defaults. These map to
+native Messages, Converse, Responses, Chat Completions, and Ollama output controls.
+Bedrock Converse rejects explicit `none` because its API has no such choice.
+OpenAI-style requests omit tool choice when no tools are sent, including
+OpenRouter retries that remove tools. Ollama has no explicit tool-choice control; ChatGPT plan access rejects both
+explicit tool choice and output limits pending transport verification. Anthropic
+forced choices cannot be combined with thinking, and manual thinking output
+limits must exceed its thinking budget. OpenRouter never removes tools when a
+required or named choice was requested.
+
+`providerOptions` is a discriminated, allowlisted extension, for example
+`{ provider: "ollama", keepAlive: 300 }` (seconds of model residency, not a cache
+checkpoint) or `{ provider: "anthropic", temperature: 0.5 }`. Other API adapters
+accept their own discriminator and `temperature` (0–1 for Bedrock/Anthropic,
+0–2 otherwise), subject to model restrictions. Reasoning OpenAI models and
+Anthropic thinking reject temperature. ChatGPT plan access rejects extensions.
+Invalid values, cross-provider options and unknown fields fail before submission.
+No extension can override roles, models, endpoints, authentication or whole bodies.
+These controls have credential-free fixture coverage; live model acceptance is
+not claimed by this slice.
+
+### Native cache checkpoints
+
+`ChatRequest.cacheCheckpoint = { systemMessageIndex: 0, ttl: "5m" }` marks the
+last stable system message (index among system messages). Put runtime facts in
+later system messages; all instructions remain visible. Legacy consumers still
+receive ordinary text messages. Omission preserves uncached request defaults.
+Anthropic sends block-level ephemeral `cache_control`; Bedrock sends one native
+`cachePoint` after that block. Tools precede system content in the cached prefix;
+changing tools or earlier instructions invalidates reuse. This does not enable
+top-level automatic placement, which would move with conversation history.
+
+Eligibility is deliberately bounded to the model IDs in the adapter capability
+resolver. Unknown models reject explicit checkpoints before I/O. Bedrock Nova
+Micro/Lite/Pro v1 and Nova 2 Lite support default five-minute checkpoints; one-hour
+TTL is rejected. Listed Claude models support five-minute and one-hour TTLs.
+Bedrock availability still depends on the selected region/inference profile.
+The single checkpoint stays below the four-checkpoint limit. Minimum prefix
+lengths vary by model (typically 1,024–4,096 tokens); shorter requests may succeed
+without caching. Nova has a 20K cache limit and implicit reuse may have no counters.
+Native read/write counters retain missing, zero and positive values in tracing;
+cache categories must not be added to provider totals. Fixture coverage is
+experimental evidence; live acceptance remains pending. See the
+[Anthropic caching guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+and [Bedrock caching guide](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html).
+
 ### Configuration
 
 - `validateProvidersConfig(value)` — validate an arbitrary parsed value as a `ProvidersConfig`
@@ -230,43 +295,3 @@ Text is supported; images and hosted tools are explicitly rejected pending verif
 ## License
 
 MIT
-
-### Model capabilities and request controls
-
-`getCapabilities(modelKey?)` describes the selected model and adapter transport in
-`features`, independently reporting tools, parallel calls, exposed reasoning,
-structured output, caching mechanisms/controls/counters, and usage. Capability
-values are `supported`, `unsupported`, or `unknown`. Missing legacy `features` and
-`unknown` mean consumers should send an ordinary prompt without optional feature
-controls; they do not mean a reported zero or verified support. Usage support
-means the adapter can observe counters when returned, not that every stream
-reports them. Cache descriptions remain conservative pending the cache slices.
-
-Model entries may optionally declare `capabilities` for `toolCalling`,
-`parallelToolCalls`, `exposedReasoning`, and `structuredOutput`, using those same
-three values. These are caller-maintained assertions for the exact configured
-model and transport, not live discovery. Unknown/fallback model keys never inherit
-another model's declarations. Existing model lists require no changes.
-
-`ChatRequest.toolChoice` accepts `auto`, `none`, `required`, or `{ name: "lookup" }`.
-Named choices must reference a tool in `request.tools`. `maxOutputTokens` accepts a
-positive safe integer. Omission preserves each adapter's defaults. These map to
-native Messages, Converse, Responses, Chat Completions, and Ollama output controls.
-Bedrock Converse rejects explicit `none` because its API has no such choice.
-OpenAI-style requests omit tool choice when no tools are sent, including
-OpenRouter retries that remove tools. Ollama has no explicit tool-choice control; ChatGPT plan access rejects both
-explicit tool choice and output limits pending transport verification. Anthropic
-forced choices cannot be combined with thinking, and manual thinking output
-limits must exceed its thinking budget. OpenRouter never removes tools when a
-required or named choice was requested.
-
-`providerOptions` is a discriminated, allowlisted extension, for example
-`{ provider: "ollama", keepAlive: 300 }` (seconds of model residency, not a cache
-checkpoint) or `{ provider: "anthropic", temperature: 0.5 }`. Other API adapters
-accept their own discriminator and `temperature` (0–1 for Bedrock/Anthropic,
-0–2 otherwise), subject to model restrictions. Reasoning OpenAI models and
-Anthropic thinking reject temperature. ChatGPT plan access rejects extensions.
-Invalid values, cross-provider options and unknown fields fail before submission.
-No extension can override roles, models, endpoints, authentication or whole bodies.
-These controls have credential-free fixture coverage; live model acceptance is
-not claimed by this slice.
