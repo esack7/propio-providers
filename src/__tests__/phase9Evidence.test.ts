@@ -225,6 +225,20 @@ test("rejects scripted masquerading as live and changed schedules/configurations
   config[1].candidate.configuration.identity = "d".repeat(64);
   rejected("eval", config, /configuration mismatch/);
 });
+test("rejects absent delta, schedule and configuration with evidence diagnostics", () => {
+  const rows = JSON.parse(JSON.stringify(liveRecords()));
+  delete rows[0].sessionUsageDelta;
+  rejected("live", rows, /explicit fresh-session usage delta required/);
+
+  const missingSchedule = JSON.parse(JSON.stringify(evalPairs()));
+  delete missingSchedule[0].baseline.schedule;
+  delete missingSchedule[0].candidate.schedule;
+  rejected("eval", missingSchedule, /schedule\/trials missing/);
+
+  const missingConfig = JSON.parse(JSON.stringify(evalPairs()));
+  delete missingConfig[0].baseline.configuration;
+  rejected("eval", missingConfig, /configuration mismatch/);
+});
 test("endpoint limitations preserve unknown rather than accepting a reported zero", () => {
   const rows = JSON.parse(JSON.stringify(liveRecords()));
   const row = rows[2];

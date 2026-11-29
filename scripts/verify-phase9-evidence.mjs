@@ -165,12 +165,14 @@ function validateLiveUsage(record, r, label) {
   validateUpstream(record, r);
 }
 function validateSessionDelta(delta, r, session, label) {
+  requireEvidence(delta, `${label}: explicit fresh-session usage delta required`);
   requireEvidence(
-    delta &&
-      delta.sessionId === r.sessionId &&
-      delta.before === 0 &&
-      delta.after === session.n &&
+    [
+      delta.sessionId === r.sessionId,
+      delta.before === 0,
+      delta.after === session.n,
       delta.read === session.n,
+    ].every(Boolean),
     `${label}: explicit fresh-session usage delta required`,
   );
 }
@@ -235,15 +237,19 @@ function validateUpstream(record, r) {
 }
 function validateReportShape(report) {
   requireEvidence(
-    report.version === 1 &&
-      report.taskSetVersion &&
+    [
+      report.version === 1,
+      report.taskSetVersion,
       JSON.stringify(report.tasks) === JSON.stringify(tasks),
+    ].every(Boolean),
     "eval: required fixture set missing",
   );
   requireEvidence(
-    Array.isArray(report.schedule) &&
-      report.schedule.length > 0 &&
+    [
+      Array.isArray(report.schedule),
+      report.schedule?.length > 0,
       Array.isArray(report.trials),
+    ].every(Boolean),
     "eval: schedule/trials missing",
   );
 }
@@ -302,23 +308,30 @@ function validateEvalConfiguration(pair) {
     "eval: fixture/schedule mismatch",
   );
   requireEvidence(
-    baseline.configuration?.identity?.match(/^[a-f0-9]{64}$/) &&
-      baseline.configuration.identity === candidate.configuration?.identity &&
-      JSON.stringify(baseline.configuration.effective) ===
-        JSON.stringify(candidate.configuration.effective),
+    [
+      baseline.configuration?.identity?.match(/^[a-f0-9]{64}$/),
+      baseline.configuration?.identity === candidate.configuration?.identity,
+      JSON.stringify(baseline.configuration?.effective) ===
+        JSON.stringify(candidate.configuration?.effective),
+    ].every(Boolean),
     "eval: configuration mismatch",
   );
 }
 function validateEvalKind(pair) {
   const provider = pair.candidate.configuration.effective?.settings?.provider;
+  const message = "eval: scripted evidence cannot satisfy real-model comparison";
+  if (pair.kind === "scripted") {
+    requireEvidence(provider === "scripted", message);
+    return;
+  }
   requireEvidence(
-    pair.kind === "scripted"
-      ? provider === "scripted"
-      : provider &&
-          provider !== "scripted" &&
-          pair.candidate.configuration.effective.settings.model &&
-          pair.authMode,
-    "eval: scripted evidence cannot satisfy real-model comparison",
+    [
+      provider,
+      provider !== "scripted",
+      pair.candidate.configuration.effective?.settings?.model,
+      pair.authMode,
+    ].every(Boolean),
+    message,
   );
 }
 function compareRates(pair) {
