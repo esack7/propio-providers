@@ -429,3 +429,55 @@ those gates remain pending. Do not store credentials or raw config in receipts.
 ## License
 
 MIT
+
+### Phase 9 offline evidence gate
+
+`node scripts/verify-phase9-evidence.mjs live|eval [manifest.json]` reads only
+sanitized evidence. The default is `evidence/phase9/manifest.json`. Its empty
+lists deliberately fail: operator-selected live accounts/models and real-model
+baseline/candidate reports are still pending. All matrix rows remain experimental.
+No account discovery or paid requests occur in this gate.
+
+Pin full 40-character `providersCommit`, `agentCommit`, and `baselineAgentCommit`
+and a UTC `notBefore` in the manifest. Each `live`/`eval` entry is
+`{ "path": "relative-artifact.json", "sha256": "<64 hex characters>" }`.
+Digests detect artifact drift; they do not authenticate operator assertions.
+The candidate pack's `0.1.4` label came from unbumped source: the exact producer
+commit is authoritative. Published providers `0.7.0` compatibility passed;
+that installation evidence does not establish real-model cache acceptance.
+
+Each live artifact wraps the integrated agent `runCacheUsageProbe` receipt as
+`receipt`, with `kind: "real-model"`, `mode`, `providersCommit`, exact `model`,
+SHA-256 `configurationIdentity` (sanitized configuration), `authMode`, and
+`counterVisibility: "observable" | "unavailable"`. Required modes are
+`anthropic`, `bedrock`, `ollama`, `openrouter`, `openai-api`, `openai-plan`,
+`meta`, `gemini`, `xai`, and `cloudflare`. Auth modes are `api-key`, `aws`
+(Bedrock), `none` (Ollama), or `chatgpt` (plan). Record Bedrock `region` from
+the explicitly selected configuration; never guess it from a model ID.
+Keep account names, tokens, raw config and prompts out of artifacts.
+
+For the probe's fresh disposable session, include
+`sessionUsageDelta: { sessionId, before: 0, after, read }`, with `after` and
+`read` equal to the receipt's observed session cache reads. When counters are
+unavailable, omit both counts and include `endpointLimitation`; the receipt
+must retain unavailable completeness and pending status. This is evidence of
+unknown usage, not a verified cache hit. Observable paths require a complete,
+positive second-request read, matching attempt totals and session measurements,
+and the same session's `/usage` output. OpenRouter also requires the observed
+second-request upstream. Misses, failed runs, and missing evidence fail the gate;
+retain unsuccessful receipts separately for diagnosis. The provider prefix-only
+probe cannot satisfy this gate. Checkpoint selection has an offline regression
+fixture, but model eligibility, retention spellings, resource ownership, upstream
+routing, affinity, and native model-ID availability still require selected live
+configurations before claiming verification.
+
+Each eval artifact contains `kind` (`scripted` or `real-model`), pinned
+`baselineAgentCommit`, `agentCommit`, `providersCommit`, and raw Phase 6
+`baseline`/`candidate` reports. Real-model pairs also record `authMode`.
+The gate requires both kinds, the four Phase 6 tasks, identical schedules,
+fixture versions and effective configuration identity, then derives pass rates
+from scheduled trials. Missing trials stay in the denominator. Per-task and
+overall regressions fail; scripted trials must all pass. The existing spec
+`scripted-baseline.json` and `scripted-cache-usage*.json` establish an **8/8
+scripted comparison only** and cannot replace the pending real-model pair.
+No live receipts are shipped with this implementation.
