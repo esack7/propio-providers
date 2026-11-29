@@ -310,12 +310,17 @@ function validateEvalConfiguration(pair) {
       baseline.taskSetVersion === candidate.taskSetVersion,
     "eval: fixture/schedule mismatch",
   );
+  validateConfigurationIdentity(
+    baseline.configuration ?? {},
+    candidate.configuration ?? {},
+  );
+}
+function validateConfigurationIdentity(baseline, candidate) {
   requireEvidence(
     [
-      baseline.configuration?.identity?.match(/^[a-f0-9]{64}$/),
-      baseline.configuration?.identity === candidate.configuration?.identity,
-      JSON.stringify(baseline.configuration?.effective) ===
-        JSON.stringify(candidate.configuration?.effective),
+      /^[a-f0-9]{64}$/.test(baseline.identity ?? ""),
+      baseline.identity === candidate.identity,
+      JSON.stringify(baseline.effective) === JSON.stringify(candidate.effective),
     ].every(Boolean),
     "eval: configuration mismatch",
   );
