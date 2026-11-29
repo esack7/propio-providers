@@ -169,25 +169,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     ];
     const result = super.getCapabilities(models[0]);
     if (!result.features) return result;
-    const modelCaches = models.map(
-      (key) => super.getCapabilities(key).features!.promptCaching,
-    );
-    // An upstream order is a preference unless fallbacks are disabled. Only
-    // refine model evidence when routing is pinned to its native upstream.
-    const pinned =
-      this.providerRouting?.allowFallbacks === false &&
-      this.providerRouting.order?.length === 1
-        ? this.providerRouting.order[0]?.toLowerCase()
-        : undefined;
-    const caches =
-      pinned && models.some((key) => key.split("/")[0] !== pinned)
-        ? modelCaches.map((cache) => ({
-            ...cache,
-            support: "unknown" as const,
-            mechanisms: [],
-            controls: cache.controls.filter((field) => field === "sessionId"),
-          }))
-        : modelCaches;
+    const caches = this.getRouteCaches(models);
     const first = caches[0]!;
     const mechanisms = first.mechanisms.filter(
       (value) =>
@@ -215,6 +197,27 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         },
       },
     };
+  }
+
+  private getRouteCaches(models: string[]) {
+    const modelCaches = models.map(
+      (key) => super.getCapabilities(key).features!.promptCaching,
+    );
+    // An upstream order is a preference unless fallbacks are disabled. Only
+    // refine model evidence when routing is pinned to its native upstream.
+    const pinned =
+      this.providerRouting?.allowFallbacks === false &&
+      this.providerRouting.order?.length === 1
+        ? this.providerRouting.order[0]?.toLowerCase()
+        : undefined;
+    return pinned && models.some((key) => key.split("/")[0] !== pinned)
+      ? modelCaches.map((cache) => ({
+          ...cache,
+          support: "unknown" as const,
+          mechanisms: [],
+          controls: cache.controls.filter((field) => field === "sessionId"),
+        }))
+      : modelCaches;
   }
 
   private emitDiagnostic(event: ProviderDiagnosticEvent): void {

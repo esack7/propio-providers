@@ -412,7 +412,7 @@ are accepted. Bedrock explicit Nova counters and implicit Nova counter absence
 are distinct: never infer a zero from omitted metadata.
 
 For an explicitly selected API configuration and model, build then run
-`node scripts/cache-probe.mjs /private/path/provider.json exact-model-id`.
+`npm run probe:cache -- /private/path/provider.json exact-model-id`.
 The probe performs two paid requests with a synthetic prefix and prints only usage
 records. It uses the supplied credential/region/endpoint selection without account
 discovery. Plan mode requires the application's credential source and is rejected.

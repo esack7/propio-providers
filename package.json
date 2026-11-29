@@ -52,6 +52,7 @@
     "build": "npm run clean && tsc",
     "prepack": "npm run build",
     "test": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest",
+    "probe:cache": "node scripts/cache-probe.mjs",
     "test:watch": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest --watch",
     "test:integration": "NODE_OPTIONS=\"--experimental-vm-modules --disable-warning=ExperimentalWarning\" jest -c jest.integration.config.cjs --runInBand",
     "format": "prettier --write .",
