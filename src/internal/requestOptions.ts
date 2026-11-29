@@ -1,3 +1,4 @@
+import { validateResponsesCacheOptions } from "./responsesCaching.js";
 import { validateCacheCheckpoint } from "./cacheCheckpoints.js";
 import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
 
@@ -24,7 +25,10 @@ export function validateRequestOptions(
       request.maxOutputTokens <= 0)
   )
     fail("maxOutputTokens must be a positive safe integer");
-  validateCacheCheckpoint(request, provider);
+  validateCacheCheckpoint(
+    request,
+    transport === "chatgpt_responses" ? "openai-chatgpt" : provider,
+  );
   validateToolChoice(request, transport, fail);
   if (
     transport === "chatgpt_responses" &&
@@ -76,6 +80,7 @@ function validateProviderOptions(
   validateOptionsShape(options, provider, field, fail);
   if (transport === "chatgpt_responses")
     fail("providerOptions are not supported on ChatGPT plan access");
+  validateResponsesCacheOptions(request, provider);
   const value = (options as unknown as Record<string, unknown>)[field];
   if (value === undefined) return;
   validateTemperatureMode(request, provider, field, fail);
@@ -92,8 +97,16 @@ function validateOptionsShape(
     fail("providerOptions must be a discriminated options object");
   if (options.provider !== provider)
     fail(`providerOptions.provider must be ${provider}`);
-  if (Object.keys(options).some((key) => key !== "provider" && key !== field))
-    fail(`providerOptions only accepts provider and ${field}`);
+  const allowed = [
+    "provider",
+    field,
+    ...(provider === "openai" ? ["promptCacheOptions"] : []),
+    ...(["openai", "meta"].includes(provider)
+      ? ["promptCacheKey", "promptCacheRetention"]
+      : []),
+  ];
+  if (Object.keys(options).some((key) => !allowed.includes(key)))
+    fail(`providerOptions only accepts ${allowed.join(", ")}`);
 }
 
 function validateChoiceValue(
@@ -112,6 +125,27 @@ function validateChoiceValue(
     fail("toolChoice.name must name a tool in request.tools");
 }
 
+// Exact legacy reasoning families; newer configured models keep their controls.
+// https://developers.openai.com/api/docs/guides/reasoning
+const noTemperatureModels = new Set([
+  "gpt-5",
+  "gpt-5-mini",
+  "gpt-5-nano",
+  "gpt-5-pro",
+  "gpt-5-codex",
+  "o1",
+  "o1-mini",
+  "o1-preview",
+  "o1-pro",
+  "o3",
+  "o3-mini",
+  "o3-pro",
+  "o3-deep-research",
+  "o4",
+  "o4-mini",
+  "o4-mini-deep-research",
+]);
+
 function validateTemperatureMode(
   request: ChatRequest,
   provider: string,
@@ -121,7 +155,8 @@ function validateTemperatureMode(
   if (field !== "temperature") return;
   const reasoning = provider === "anthropic" && request.requestReasoning;
   const reasoningModel =
-    provider === "openai" && /^(gpt-5|o[134])/.test(request.model);
+    provider === "openai" &&
+    noTemperatureModels.has(request.model.replace(/-\d{4}-\d{2}-\d{2}$/, ""));
   if (reasoning || reasoningModel)
     fail(
       "temperature is not supported with the selected reasoning mode/model; omit it",

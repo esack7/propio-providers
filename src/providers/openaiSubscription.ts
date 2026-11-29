@@ -1,3 +1,4 @@
+import { describeModelCapabilities } from "../internal/capabilities.js";
 import { validateRequestOptions } from "../internal/requestOptions.js";
 import type { ChatRequest } from "../types.js";
 import {
@@ -109,7 +110,10 @@ export class OpenAiSubscriptionProvider extends OpenAiResponsesProvider {
     const capabilities = super.getCapabilities(model);
     return {
       ...capabilities,
-      features: { ...capabilities.features!, transport: "chatgpt_responses" },
+      features: describeModelCapabilities(
+        "openai-chatgpt",
+        model || capabilities.features!.model,
+      ),
       supportsImages: false,
     };
   }

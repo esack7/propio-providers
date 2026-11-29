@@ -135,20 +135,22 @@ export class AnthropicProvider extends BaseProvider {
         max_tokens: reasoningRequest.maxTokens,
         ...requestOptionFields(request, "messages"),
         system: request.cacheCheckpoint
-          ? systemMessages.map((message, index) => ({
-              type: "text" as const,
-              text: message.content,
-              ...(index === request.cacheCheckpoint!.systemMessageIndex
-                ? {
-                    cache_control: {
-                      type: "ephemeral" as const,
-                      ...(request.cacheCheckpoint!.ttl
-                        ? { ttl: request.cacheCheckpoint!.ttl }
-                        : {}),
-                    },
-                  }
-                : {}),
-            }))
+          ? systemMessages
+              .map((message, index) => ({
+                type: "text" as const,
+                text: message.content,
+                ...(index === request.cacheCheckpoint!.systemMessageIndex
+                  ? {
+                      cache_control: {
+                        type: "ephemeral" as const,
+                        ...(request.cacheCheckpoint!.ttl
+                          ? { ttl: request.cacheCheckpoint!.ttl }
+                          : {}),
+                      },
+                    }
+                  : {}),
+              }))
+              .filter((block) => block.text.trim().length > 0)
           : systemContent,
         messages: messages as Anthropic.MessageParam[],
         tools: anthropicTools as Anthropic.Tool[] | undefined,

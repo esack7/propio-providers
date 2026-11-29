@@ -1,3 +1,4 @@
+import { responsesCacheFields } from "./responsesCaching.js";
 import {
   validateRequestOptions,
   requestOptionFields,
@@ -69,7 +70,10 @@ interface ResponsesStreamEvent {
       input_tokens?: number;
       output_tokens?: number;
       total_tokens?: number;
-      input_tokens_details?: { cached_tokens?: number };
+      input_tokens_details?: {
+        cached_tokens?: number;
+        cache_write_tokens?: number;
+      };
       output_tokens_details?: { reasoning_tokens?: number };
     };
   };
@@ -210,10 +214,29 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
       model: request.model || this.model,
       input: this.messagesToInput(request.messages),
       ...requestOptionFields(request, "responses"),
+      ...responsesCacheFields(request),
       stream: true,
       store: false,
       include: ["reasoning.encrypted_content"],
     };
+
+    if (request.cacheCheckpoint) {
+      const systems = (body.input as Record<string, unknown>[]).filter(
+        (item) => item.role === "system",
+      );
+      const boundary = systems[request.cacheCheckpoint.systemMessageIndex];
+      for (const system of systems) system.role = "developer";
+      body.input = (body.input as Record<string, unknown>[]).filter(
+        (item) => item.role !== "developer" || String(item.content).trim(),
+      );
+      boundary.content = [
+        {
+          type: "input_text",
+          text: boundary.content,
+          prompt_cache_breakpoint: { mode: "explicit" },
+        },
+      ];
+    }
 
     if (request.tools?.length) {
       body.tools = request.tools.map(createResponsesFunctionTool);
