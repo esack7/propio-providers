@@ -40,6 +40,9 @@ function measurement(value, label) {
       typeof value.metricCompleteness === "object",
     `${label}: missing measurement`,
   );
+  return readMeasurement(value, label);
+}
+function readMeasurement(value, label) {
   const n = value.usage?.cacheReadInputTokens;
   const completeness = value.metricCompleteness.cacheReadInputTokens;
   requireEvidence(
@@ -74,6 +77,13 @@ function validateLiveRecord(manifest, record) {
     record.kind === "real-model" && r?.version === 1,
     `${label}: real-model receipt required`,
   );
+  validateLiveIdentity(manifest, record, r, label);
+  validateLiveAuth(record, label);
+  validateLiveDate(manifest, r, label);
+  validateLiveAttempts(record, r, label);
+  validateLiveUsage(record, r, label);
+}
+function validateLiveIdentity(manifest, record, r, label) {
   pin(record.providersCommit, manifest.providersCommit, label);
   pin(r.commit, manifest.agentCommit, label);
   requireEvidence(
@@ -83,15 +93,12 @@ function validateLiveRecord(manifest, record) {
       record.configurationIdentity?.match(/^[a-f0-9]{64}$/),
     `${label}: missing configuration/dependency identity`,
   );
+}
+function validateLiveAuth(record, label) {
   requireEvidence(
     record.authMode ===
-      (label === "openai-plan"
-        ? "chatgpt"
-        : label === "bedrock"
-          ? "aws"
-          : label === "ollama"
-            ? "none"
-            : "api-key"),
+      ({ "openai-plan": "chatgpt", bedrock: "aws", ollama: "none" }[label] ??
+        "api-key"),
     `${label}: incorrect auth mode`,
   );
   requireEvidence(
@@ -99,6 +106,8 @@ function validateLiveRecord(manifest, record) {
       /^[a-z]{2}(?:-gov)?-[a-z]+-\d$/.test(record.region ?? ""),
     "bedrock: explicit region required",
   );
+}
+function validateLiveDate(manifest, r, label) {
   const date = Date.parse(r.observedAt);
   requireEvidence(
     Number.isFinite(date) &&
@@ -106,10 +115,15 @@ function validateLiveRecord(manifest, record) {
       date <= Date.now(),
     `${label}: stale or invalid observation date`,
   );
+}
+function validateLiveAttempts(record, r, label) {
   requireEvidence(
     r.sessionId && r.runId && r.toolExecutions === 1 && r.status !== "failure",
     `${label}: tool turn failed`,
   );
+  validateRequestPair(record, r, label);
+}
+function validateRequestPair(record, r, label) {
   const attempts = r.attempts;
   requireEvidence(
     Array.isArray(attempts) &&
@@ -117,6 +131,14 @@ function validateLiveRecord(manifest, record) {
       new Set(attempts.map((a) => a.requestId)).size === 2,
     `${label}: two requests required`,
   );
+  validateAttemptIdentities(attempts, record, label);
+  requireEvidence(
+    r.secondRequestId === attempts.at(-1).requestId &&
+      r.secondRequestId !== attempts[0].requestId,
+    `${label}: second request mismatch`,
+  );
+}
+function validateAttemptIdentities(attempts, record, label) {
   requireEvidence(
     new Set(attempts.map((a) => a.attemptId)).size === attempts.length &&
       attempts.every(
@@ -128,14 +150,21 @@ function validateLiveRecord(manifest, record) {
       ),
     `${label}: attempt identity/model missing`,
   );
-  requireEvidence(
-    r.secondRequestId === attempts.at(-1).requestId &&
-      r.secondRequestId !== attempts[0].requestId,
-    `${label}: second request mismatch`,
-  );
+}
+function validateLiveUsage(record, r, label) {
   const second = measurement(r.secondUsage, label);
   const session = measurement(r.sessionUsage, label);
-  const delta = record.sessionUsageDelta;
+  validateSessionDelta(record.sessionUsageDelta, r, session, label);
+  validateUsageLines(r, session, label);
+  if (record.counterVisibility === "unavailable") {
+    validateUnknownUsage(record, r, second, session, label);
+    return;
+  }
+  validateCacheHit(record, r, second, session, label);
+  validateAttemptReads(r, second, label);
+  validateUpstream(record, r);
+}
+function validateSessionDelta(delta, r, session, label) {
   requireEvidence(
     delta &&
       delta.sessionId === r.sessionId &&
@@ -144,6 +173,8 @@ function validateLiveRecord(manifest, record) {
       delta.read === session.n,
     `${label}: explicit fresh-session usage delta required`,
   );
+}
+function validateUsageLines(r, session, label) {
   requireEvidence(
     Array.isArray(r.usageLines) &&
       r.usageLines.includes(
@@ -151,40 +182,49 @@ function validateLiveRecord(manifest, record) {
       ),
     `${label}: /usage evidence missing`,
   );
-  if (record.counterVisibility === "unavailable") {
-    requireEvidence(
-      record.endpointLimitation?.trim() &&
-        second.n === undefined &&
-        session.n === undefined &&
-        second.completeness === "unavailable" &&
-        session.completeness === "unavailable" &&
-        r.status === "pending",
-      `${label}: unknown usage must remain unknown and pending`,
-    );
-    return;
-  }
+}
+function validateUnknownUsage(record, r, second, session, label) {
   requireEvidence(
-    record.counterVisibility === "observable" &&
-      r.status === "success" &&
-      second.completeness === "complete" &&
-      second.n > 0 &&
-      session.completeness === "complete" &&
+    [
+      record.endpointLimitation?.trim(),
+      second.n === undefined,
+      session.n === undefined,
+      second.completeness === "unavailable",
+      session.completeness === "unavailable",
+      r.status === "pending",
+    ].every(Boolean),
+    `${label}: unknown usage must remain unknown and pending`,
+  );
+}
+function validateCacheHit(record, r, second, session, label) {
+  requireEvidence(
+    [
+      record.counterVisibility === "observable",
+      r.status === "success",
+      second.completeness === "complete",
+      second.n > 0,
+      session.completeness === "complete",
       session.n >= second.n,
+    ].every(Boolean),
     `${label}: missing or zero second-request cache hit`,
   );
-  const reads = attempts
+}
+function validateAttemptReads(r, second, label) {
+  const reads = r.attempts
     .filter((a) => a.requestId === r.secondRequestId)
     .map((a) => a.usage?.cacheReadInputTokens);
   requireEvidence(
     reads.every(count) && reads.reduce((a, b) => a + b, 0) === second.n,
     `${label}: second-request attempt totals disagree`,
   );
+}
+function validateUpstream(record, r) {
   requireEvidence(
-    label !== "openrouter" ||
+    record.mode !== "openrouter" ||
       r.routes?.some(
         (route) =>
           route.upstreamProvider &&
-          attempts.some(
+          r.attempts.some(
             (a) =>
               a.attemptId === route.attemptId &&
               a.requestId === r.secondRequestId,
@@ -193,7 +233,7 @@ function validateLiveRecord(manifest, record) {
     "openrouter: observed second-request upstream required",
   );
 }
-function reportRates(report) {
+function validateReportShape(report) {
   requireEvidence(
     report.version === 1 &&
       report.taskSetVersion &&
@@ -206,6 +246,8 @@ function reportRates(report) {
       Array.isArray(report.trials),
     "eval: schedule/trials missing",
   );
+}
+function validateSchedule(report) {
   const keys = report.schedule.map((s) => `${s.task}:${s.trial}`);
   requireEvidence(
     new Set(keys).size === keys.length &&
@@ -218,6 +260,10 @@ function reportRates(report) {
       trialKeys.every((k) => keys.includes(k)),
     "eval: duplicate or unscheduled trial",
   );
+}
+function reportRates(report) {
+  validateReportShape(report);
+  validateSchedule(report);
   return [undefined, ...tasks].map((task) => {
     const scheduled = report.schedule.filter((s) => !task || s.task === task);
     requireEvidence(scheduled.length > 0, "eval: missing scheduled task");
@@ -234,46 +280,55 @@ export function validateEval(manifest, pairs) {
       new Set(pairs.map((p) => p.kind)).size === 2,
     "eval: scripted and real-model pairs required",
   );
-  for (const pair of pairs) {
-    requireEvidence(
-      ["scripted", "real-model"].includes(pair.kind),
-      "eval: invalid evidence kind",
-    );
-    pin(pair.baselineAgentCommit, manifest.baselineAgentCommit, "baseline");
-    pin(pair.agentCommit, manifest.agentCommit, "candidate");
-    pin(pair.providersCommit, manifest.providersCommit, "providers");
-    const { baseline, candidate } = pair;
-    requireEvidence(
-      JSON.stringify(baseline.schedule) ===
-        JSON.stringify(candidate.schedule) &&
-        baseline.taskSetVersion === candidate.taskSetVersion,
-      "eval: fixture/schedule mismatch",
-    );
-    requireEvidence(
-      baseline.configuration?.identity?.match(/^[a-f0-9]{64}$/) &&
-        baseline.configuration.identity === candidate.configuration?.identity &&
-        JSON.stringify(baseline.configuration.effective) ===
-          JSON.stringify(candidate.configuration.effective),
-      "eval: configuration mismatch",
-    );
-    const provider = candidate.configuration.effective?.settings?.provider;
-    requireEvidence(
-      pair.kind === "scripted"
-        ? provider === "scripted"
-        : provider &&
-            provider !== "scripted" &&
-            candidate.configuration.effective.settings.model &&
-            pair.authMode,
-      "eval: scripted evidence cannot satisfy real-model comparison",
-    );
-    const left = reportRates(baseline);
-    const right = reportRates(candidate);
-    requireEvidence(
-      right.every((rate, i) => rate >= left[i]) &&
-        (pair.kind !== "scripted" || right.every((rate) => rate === 1)),
-      "eval: outcome regression or scripted failure",
-    );
-  }
+  for (const pair of pairs) validateEvalPair(manifest, pair);
+}
+function validateEvalPair(manifest, pair) {
+  requireEvidence(
+    ["scripted", "real-model"].includes(pair.kind),
+    "eval: invalid evidence kind",
+  );
+  pin(pair.baselineAgentCommit, manifest.baselineAgentCommit, "baseline");
+  pin(pair.agentCommit, manifest.agentCommit, "candidate");
+  pin(pair.providersCommit, manifest.providersCommit, "providers");
+  validateEvalConfiguration(pair);
+  validateEvalKind(pair);
+  compareRates(pair);
+}
+function validateEvalConfiguration(pair) {
+  const { baseline, candidate } = pair;
+  requireEvidence(
+    JSON.stringify(baseline.schedule) === JSON.stringify(candidate.schedule) &&
+      baseline.taskSetVersion === candidate.taskSetVersion,
+    "eval: fixture/schedule mismatch",
+  );
+  requireEvidence(
+    baseline.configuration?.identity?.match(/^[a-f0-9]{64}$/) &&
+      baseline.configuration.identity === candidate.configuration?.identity &&
+      JSON.stringify(baseline.configuration.effective) ===
+        JSON.stringify(candidate.configuration.effective),
+    "eval: configuration mismatch",
+  );
+}
+function validateEvalKind(pair) {
+  const provider = pair.candidate.configuration.effective?.settings?.provider;
+  requireEvidence(
+    pair.kind === "scripted"
+      ? provider === "scripted"
+      : provider &&
+          provider !== "scripted" &&
+          pair.candidate.configuration.effective.settings.model &&
+          pair.authMode,
+    "eval: scripted evidence cannot satisfy real-model comparison",
+  );
+}
+function compareRates(pair) {
+  const left = reportRates(pair.baseline);
+  const right = reportRates(pair.candidate);
+  requireEvidence(
+    right.every((rate, i) => rate >= left[i]) &&
+      (pair.kind !== "scripted" || right.every((rate) => rate === 1)),
+    "eval: outcome regression or scripted failure",
+  );
 }
 function loadArtifact(root, ref) {
   requireEvidence(
