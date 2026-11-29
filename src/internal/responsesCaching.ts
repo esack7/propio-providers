@@ -140,13 +140,20 @@ function validateLifetimeOptions(request: ChatRequest, modern: boolean): void {
   if (
     !modern ||
     !isLifetimeOptions(value) ||
-    (request.cacheCheckpoint && value.mode === "implicit") ||
-    (value.mode === "explicit" && !request.cacheCheckpoint)
+    !cacheModeMatchesCheckpoint(value.mode, !!request.cacheCheckpoint)
   ) {
     throw new ProviderInvalidRequestError(
       "promptCacheOptions requires GPT-5.6+ Responses, mode implicit or explicit, and ttl 30m or 12h; explicit mode requires cacheCheckpoint",
     );
   }
+}
+
+function cacheModeMatchesCheckpoint(
+  mode: "implicit" | "explicit" | undefined,
+  hasCheckpoint: boolean,
+): boolean {
+  if (mode === undefined) return true;
+  return (mode === "explicit") === hasCheckpoint;
 }
 
 function isLifetimeOptions(value: unknown): boolean {
