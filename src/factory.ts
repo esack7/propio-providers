@@ -220,7 +220,7 @@ export function createProvider(
     };
   };
   const streamChat = provider.streamChat.bind(provider);
-  provider.streamChat = (request) => {
+  provider.streamChat = async function* (request) {
     const features = provider.getCapabilities(
       request.model || selectedModel,
     ).features;
@@ -232,7 +232,7 @@ export function createProvider(
       throw new ProviderInvalidRequestError(
         `Model ${request.model || selectedModel} does not support explicit toolChoice; omit it or select a tool-capable model`,
       );
-    return streamChat(request);
+    yield* streamChat(request);
   };
   return provider;
 }

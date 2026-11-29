@@ -44,6 +44,10 @@ function validateToolChoice(
     fail("toolChoice requires request.tools");
   if (["ollama_chat", "chatgpt_responses"].includes(transport))
     fail(`explicit toolChoice is not supported on ${transport}; omit it`);
+  if (transport === "converse_stream" && choice === "none")
+    fail(
+      "toolChoice none is not supported by Bedrock Converse; omit it or select another provider",
+    );
   validateForcedToolChoice(request, transport, fail);
 }
 
@@ -157,7 +161,7 @@ export function requestOptionFields(
   )
     fields.temperature = request.providerOptions.temperature;
   const choice = request.toolChoice;
-  if (choice !== undefined)
+  if (choice !== undefined && request.tools?.length)
     fields.tool_choice = serializeToolChoice(choice, transport);
   return fields;
 }

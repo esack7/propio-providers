@@ -252,7 +252,9 @@ another model's declarations. Existing model lists require no changes.
 Named choices must reference a tool in `request.tools`. `maxOutputTokens` accepts a
 positive safe integer. Omission preserves each adapter's defaults. These map to
 native Messages, Converse, Responses, Chat Completions, and Ollama output controls.
-Ollama has no explicit tool-choice control; ChatGPT plan access rejects both
+Bedrock Converse rejects explicit `none` because its API has no such choice.
+OpenAI-style requests omit tool choice when no tools are sent, including
+OpenRouter retries that remove tools. Ollama has no explicit tool-choice control; ChatGPT plan access rejects both
 explicit tool choice and output limits pending transport verification. Anthropic
 forced choices cannot be combined with thinking, and manual thinking output
 limits must exceed its thinking budget. OpenRouter never removes tools when a

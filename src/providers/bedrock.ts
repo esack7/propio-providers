@@ -180,7 +180,7 @@ export class BedrockProvider extends BaseProvider {
     request: ChatRequest,
     config: ConverseStreamCommand["input"]["toolConfig"],
   ): ConverseStreamCommand["input"]["toolConfig"] {
-    if (request.toolChoice === "none" || !config) return undefined;
+    if (!config) return undefined;
     const choice = request.toolChoice;
     if (choice === undefined) return config;
     if (typeof choice === "object")

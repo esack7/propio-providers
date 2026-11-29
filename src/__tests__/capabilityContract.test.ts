@@ -38,7 +38,7 @@ describe("factory capability contract", () => {
     expect(unknown.usage).toBe("supported");
   });
 
-  test("exact-model declarations do not leak to unknown models", () => {
+  test("exact-model declarations do not leak to unknown models", async () => {
     const provider = createProvider({
       name: "configured",
       type: "openai",
@@ -62,13 +62,14 @@ describe("factory capability contract", () => {
     expect(
       provider.getCapabilities("different").features?.structuredOutput,
     ).toBe("unknown");
-    expect(() =>
-      provider.streamChat({
-        model: "known",
-        messages: [],
-        toolChoice: "required",
-      }),
-    ).toThrow("does not support");
+    const stream = provider.streamChat({
+      model: "known",
+      messages: [],
+      toolChoice: "required",
+    });
+    await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow(
+      "does not support",
+    );
   });
 
   test("ChatGPT access describes its independent transport", () => {

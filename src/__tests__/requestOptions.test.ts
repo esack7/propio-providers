@@ -1,4 +1,28 @@
-import { createProvider } from "../factory.js";
+const anthropicCreate = jest.fn();
+const bedrockSend = jest.fn();
+const ollamaChat = jest.fn();
+const converseCommand = jest.fn().mockImplementation((input) => ({ input }));
+jest.unstable_mockModule("@anthropic-ai/sdk", () => ({
+  default: class {
+    messages = { create: anthropicCreate };
+    static APIError = class extends Error {};
+  },
+}));
+jest.unstable_mockModule("@aws-sdk/client-bedrock-runtime", () => ({
+  BedrockRuntimeClient: class {
+    send = bedrockSend;
+  },
+  ConverseStreamCommand: converseCommand,
+}));
+jest.unstable_mockModule("ollama", () => ({
+  Ollama: class {
+    chat = ollamaChat;
+  },
+}));
+let createProvider: typeof import("../factory.js").createProvider;
+beforeAll(async () => {
+  ({ createProvider } = await import("../factory.js"));
+});
 import type { ChatRequest } from "../types.js";
 import { ProviderInvalidRequestError } from "../types.js";
 import {
@@ -187,4 +211,274 @@ describe("request controls", () => {
       ),
     ).toThrow("not supported");
   });
+});
+
+async function drain(stream: AsyncIterable<unknown>) {
+  for await (const _event of stream) {
+    /* drain */
+  }
+}
+function sdkProvider(
+  type: "anthropic" | "bedrock" | "ollama",
+  model = "fixture",
+) {
+  return createProvider({
+    name: type,
+    type,
+    apiKey: "fixture",
+    region: "us-east-1",
+    models: [{ name: model, key: model, contextWindowTokens: 8192 }],
+    defaultModel: model,
+  });
+}
+async function* emptyStream() {}
+
+describe("SDK request controls through the factory", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    anthropicCreate.mockImplementation(async () => emptyStream());
+    bedrockSend.mockImplementation(async () => ({ stream: emptyStream() }));
+    ollamaChat.mockImplementation(async () => emptyStream());
+  });
+  test.each([
+    ["required", { type: "any" }],
+    [{ name: "lookup" }, { type: "tool", name: "lookup" }],
+    ["none", { type: "none" }],
+  ] as const)("Anthropic serializes %s", async (toolChoice, expected) => {
+    await drain(
+      sdkProvider("anthropic").streamChat({
+        ...request,
+        model: "fixture",
+        toolChoice,
+        maxOutputTokens: 200,
+        providerOptions: { provider: "anthropic", temperature: 0.5 },
+      }),
+    );
+    expect(anthropicCreate).toHaveBeenCalledTimes(1);
+    expect(anthropicCreate.mock.calls[0][0]).toMatchObject({
+      max_tokens: 200,
+      tool_choice: expected,
+      temperature: 0.5,
+    });
+  });
+  test.each([
+    ["required", { any: {} }],
+    [{ name: "lookup" }, { tool: { name: "lookup" } }],
+  ] as const)("Bedrock serializes %s", async (toolChoice, expected) => {
+    await drain(
+      sdkProvider("bedrock").streamChat({
+        ...request,
+        model: "fixture",
+        toolChoice,
+        maxOutputTokens: 200,
+        providerOptions: { provider: "bedrock", temperature: 0.5 },
+      }),
+    );
+    expect(bedrockSend).toHaveBeenCalledTimes(1);
+    expect(converseCommand.mock.calls[0][0]).toMatchObject({
+      toolConfig: { toolChoice: expected },
+      inferenceConfig: { maxTokens: 200, temperature: 0.5 },
+    });
+  });
+  test("Ollama serializes output limit and residency", async () => {
+    await drain(
+      sdkProvider("ollama").streamChat({
+        ...request,
+        model: "fixture",
+        maxOutputTokens: 200,
+        providerOptions: { provider: "ollama", keepAlive: 30 },
+      }),
+    );
+    expect(ollamaChat).toHaveBeenCalledTimes(1);
+    expect(ollamaChat.mock.calls[0][0]).toMatchObject({
+      options: { num_predict: 200 },
+      keep_alive: 30,
+    });
+  });
+  test.each(["bedrock", "ollama"] as const)(
+    "%s rejects invalid options before SDK I/O",
+    async (type) => {
+      await expect(
+        drain(
+          sdkProvider(type).streamChat({
+            ...request,
+            maxOutputTokens: 0,
+          }),
+        ),
+      ).rejects.toThrow("positive safe integer");
+      await expect(
+        drain(
+          sdkProvider(type).streamChat({
+            ...request,
+            providerOptions: { provider: "openai", temperature: 0.5 },
+          }),
+        ),
+      ).rejects.toThrow(`must be ${type}`);
+      expect(bedrockSend).not.toHaveBeenCalled();
+      expect(ollamaChat).not.toHaveBeenCalled();
+    },
+  );
+  test("Bedrock rejects none with tool continuation history before I/O", async () => {
+    await expect(
+      drain(
+        sdkProvider("bedrock").streamChat({
+          ...request,
+          toolChoice: "none",
+          messages: [
+            {
+              role: "assistant",
+              content: "",
+              toolCalls: [
+                { id: "call", function: { name: "lookup", arguments: {} } },
+              ],
+            },
+            { role: "tool", content: "result", toolCallId: "call" },
+          ],
+        }),
+      ),
+    ).rejects.toThrow("not supported by Bedrock Converse");
+    expect(bedrockSend).not.toHaveBeenCalled();
+  });
+  test("Anthropic rejects thinking budget and forced reasoning choices before I/O", async () => {
+    const provider = sdkProvider("anthropic", "claude-sonnet-4-5");
+    await expect(
+      drain(
+        provider.streamChat({
+          ...request,
+          model: "claude-sonnet-4-5",
+          requestReasoning: true,
+          maxOutputTokens: 1,
+        }),
+      ),
+    ).rejects.toThrow("thinking budget");
+    await expect(
+      drain(
+        provider.streamChat({
+          ...request,
+          requestReasoning: true,
+          toolChoice: "required",
+        }),
+      ),
+    ).rejects.toThrow("forced toolChoice");
+    expect(anthropicCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("additional HTTP request paths", () => {
+  test.each(["meta", "xai"] as const)(
+    "%s controls reach Responses",
+    async (type) => {
+      const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("data: [DONE]\n\n", { status: 200 }));
+      try {
+        const provider = createProvider({
+          name: type,
+          type,
+          apiKey: "fixture",
+          models: [
+            { name: "Fixture", key: "fixture", contextWindowTokens: 8192 },
+          ],
+          defaultModel: "fixture",
+        });
+        await drain(
+          provider.streamChat({
+            ...request,
+            model: "fixture",
+            requestReasoning: true,
+            toolChoice: { name: "lookup" },
+            maxOutputTokens: 200,
+            providerOptions: { provider: type, temperature: 0.5 },
+          }),
+        );
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(String(fetch.mock.calls[0][0])).toContain("responses");
+        expect(
+          JSON.parse(fetch.mock.calls[0][1]?.body as string),
+        ).toMatchObject({
+          tool_choice: { type: "function", name: "lookup" },
+          max_output_tokens: 200,
+          temperature: 0.5,
+        });
+      } finally {
+        fetch.mockRestore();
+      }
+    },
+  );
+  test.each(["openai", "meta", "gemini"] as const)(
+    "%s omits none without tools",
+    async (type) => {
+      const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("data: [DONE]\n\n", { status: 200 }));
+      try {
+        const provider = createProvider({
+          name: type,
+          type,
+          apiKey: "fixture",
+          models: [
+            { name: "Fixture", key: "fixture", contextWindowTokens: 8192 },
+          ],
+          defaultModel: "fixture",
+        });
+        await drain(
+          provider.streamChat({
+            ...request,
+            tools: undefined,
+            toolChoice: "none",
+          }),
+        );
+        const body = JSON.parse(fetch.mock.calls[0][1]?.body as string);
+        expect(body).not.toHaveProperty("tools");
+        expect(body).not.toHaveProperty("tool_choice");
+      } finally {
+        fetch.mockRestore();
+      }
+    },
+  );
+  test.each([429, 503])(
+    "OpenRouter %s final retry omits tools and auto choice",
+    async (status) => {
+      const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: { message: "busy" } }), {
+            status,
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response("data: [DONE]\n\n", { status: 200 }),
+        );
+      try {
+        const provider = createProvider(
+          {
+            name: "router",
+            type: "openrouter",
+            apiKey: "fixture",
+            models: [
+              { name: "Fixture", key: "fixture", contextWindowTokens: 8192 },
+            ],
+            defaultModel: "fixture",
+          },
+          undefined,
+          undefined,
+          false,
+          { maxRetries: 1, consecutive529Limit: 3 },
+        );
+        await drain(provider.streamChat({ ...request, toolChoice: "auto" }));
+        expect(fetch).toHaveBeenCalledTimes(2);
+        const bodies = fetch.mock.calls.map((call) =>
+          JSON.parse(call[1]?.body as string),
+        );
+        expect(bodies[0]).toMatchObject({
+          tool_choice: "auto",
+          tools: expect.any(Array),
+        });
+        expect(bodies[1]).not.toHaveProperty("tools");
+        expect(bodies[1]).not.toHaveProperty("tool_choice");
+      } finally {
+        fetch.mockRestore();
+      }
+    },
+  );
 });

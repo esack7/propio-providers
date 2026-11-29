@@ -93,6 +93,8 @@ export function buildOpenAIChatCompletionRequestBody<TMessage, TTool>(options: {
     body.tools = options.request.tools.map(options.mapTool);
   }
 
+  if (!body.tools) delete body.tool_choice;
+
   options.extra?.(body);
   return body;
 }
