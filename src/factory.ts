@@ -79,7 +79,7 @@ function instantiateProvider(
   retryConfig?: ProviderRetryConfig,
   runtimeOptions?: ProviderRuntimeOptions,
 ): LLMProvider {
-  const model = modelKey || config.defaultModel;
+  const model = selectModel(config, modelKey);
 
   const resolveModelConfig = (): Model => {
     const modelConfig = config.models.find((entry) => entry.key === model);
@@ -134,73 +134,22 @@ function instantiateProvider(
         retryConfig,
       });
     }
-    case "gemini": {
-      const geminiConfig = config as GeminiProviderConfig;
-      const modelConfig = resolveModelConfig();
-      return new GeminiProvider({
-        model,
-        contextWindowTokens: modelConfig.contextWindowTokens,
-        apiKey: geminiConfig.apiKey,
-        retryConfig,
-        onDiagnosticEvent,
-      });
-    }
-    case "xai": {
-      const xaiConfig = config as XaiProviderConfig;
-      const modelConfig = resolveModelConfig();
-      return new XaiProvider({
-        model,
-        contextWindowTokens: modelConfig.contextWindowTokens,
-        apiKey: xaiConfig.apiKey,
-        retryConfig,
-        onDiagnosticEvent,
-      });
-    }
-    case "cloudflare": {
-      const cloudflareConfig = config as CloudflareProviderConfig;
-      const modelConfig = resolveModelConfig();
-      return new CloudflareProvider({
-        model,
-        contextWindowTokens: modelConfig.contextWindowTokens,
-        apiKey: cloudflareConfig.apiKey,
-        accountId: cloudflareConfig.accountId,
-        retryConfig,
-        onDiagnosticEvent,
-      });
-    }
-    case "anthropic": {
-      const anthropicConfig = config as AnthropicProviderConfig;
-      const modelConfig = resolveModelConfig();
-      return new AnthropicProvider({
-        model,
-        contextWindowTokens: modelConfig.contextWindowTokens,
-        apiKey: anthropicConfig.apiKey,
-        retryConfig,
-        onDiagnosticEvent,
-      });
-    }
     case "openai": {
       const openAiConfig = config as OpenAiProviderConfig;
       const modelConfig = resolveModelConfig();
-      const subscription = createSubscriptionProvider(
+      return createOpenAiProvider(
         openAiConfig,
         {
           model,
           contextWindowTokens: modelConfig.contextWindowTokens,
+          apiKey: openAiConfig.apiKey,
           retryConfig,
           onDiagnosticEvent,
         },
         runtimeOptions,
       );
-      if (subscription) return subscription;
-      return new OpenAiProvider({
-        model,
-        contextWindowTokens: modelConfig.contextWindowTokens,
-        apiKey: openAiConfig.apiKey,
-        retryConfig,
-        onDiagnosticEvent,
-      });
     }
+
     case "meta": {
       const metaConfig = config as MetaProviderConfig;
       const modelConfig = resolveModelConfig();
@@ -213,9 +162,11 @@ function instantiateProvider(
       });
     }
     default:
-      throw new Error(
-        `Unknown provider type: "${(config as any).type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
-      );
+      return instantiateChatProvider(config, resolveModelConfig(), {
+        model,
+        retryConfig,
+        onDiagnosticEvent,
+      });
   }
 }
 
@@ -327,4 +278,83 @@ function createSubscriptionProvider(
     getAccessToken: source.getAccessToken,
     idleTimeoutMs: runtimeOptions?.openAiSubscription?.idleTimeoutMs,
   });
+}
+
+function selectModel(config: ProviderConfig, modelKey?: string): string {
+  return modelKey || config.defaultModel;
+}
+
+function createOpenAiProvider(
+  config: OpenAiProviderConfig,
+  options: ConstructorParameters<typeof OpenAiProvider>[0],
+  runtimeOptions?: ProviderRuntimeOptions,
+): LLMProvider {
+  return (
+    createSubscriptionProvider(config, options, runtimeOptions) ??
+    new OpenAiProvider(options)
+  );
+}
+
+function instantiateChatProvider(
+  config: ProviderConfig,
+  modelConfig: Model,
+  common: {
+    model: string;
+    retryConfig?: ProviderRetryConfig;
+    onDiagnosticEvent?: ProviderDiagnosticListener;
+  },
+): LLMProvider {
+  const { model, retryConfig, onDiagnosticEvent } = common;
+  const resolveModelConfig = () => modelConfig;
+  switch (config.type) {
+    case "gemini": {
+      const geminiConfig = config as GeminiProviderConfig;
+      const modelConfig = resolveModelConfig();
+      return new GeminiProvider({
+        model,
+        contextWindowTokens: modelConfig.contextWindowTokens,
+        apiKey: geminiConfig.apiKey,
+        retryConfig,
+        onDiagnosticEvent,
+      });
+    }
+    case "xai": {
+      const xaiConfig = config as XaiProviderConfig;
+      const modelConfig = resolveModelConfig();
+      return new XaiProvider({
+        model,
+        contextWindowTokens: modelConfig.contextWindowTokens,
+        apiKey: xaiConfig.apiKey,
+        retryConfig,
+        onDiagnosticEvent,
+      });
+    }
+    case "cloudflare": {
+      const cloudflareConfig = config as CloudflareProviderConfig;
+      const modelConfig = resolveModelConfig();
+      return new CloudflareProvider({
+        model,
+        contextWindowTokens: modelConfig.contextWindowTokens,
+        apiKey: cloudflareConfig.apiKey,
+        accountId: cloudflareConfig.accountId,
+        retryConfig,
+        onDiagnosticEvent,
+      });
+    }
+    case "anthropic": {
+      const anthropicConfig = config as AnthropicProviderConfig;
+      const modelConfig = resolveModelConfig();
+      return new AnthropicProvider({
+        model,
+        contextWindowTokens: modelConfig.contextWindowTokens,
+        apiKey: anthropicConfig.apiKey,
+        retryConfig,
+        onDiagnosticEvent,
+      });
+    }
+    default:
+      throw new Error(
+        `Unknown provider type: "${config.type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
+      );
+  }
 }

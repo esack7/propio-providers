@@ -44,11 +44,17 @@ function validateToolChoice(
     fail("toolChoice requires request.tools");
   if (["ollama_chat", "chatgpt_responses"].includes(transport))
     fail(`explicit toolChoice is not supported on ${transport}; omit it`);
-  if (
-    transport === "messages" &&
-    request.requestReasoning &&
-    (choice === "required" || typeof choice === "object")
-  )
+  validateForcedToolChoice(request, transport, fail);
+}
+
+function validateForcedToolChoice(
+  request: ChatRequest,
+  transport: RequestTransport,
+  fail: (message: string) => never,
+): void {
+  const forced =
+    request.toolChoice === "required" || typeof request.toolChoice === "object";
+  if (transport === "messages" && request.requestReasoning && forced)
     fail("forced toolChoice cannot be combined with requestReasoning");
 }
 
