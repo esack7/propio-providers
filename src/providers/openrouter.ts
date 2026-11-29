@@ -246,17 +246,14 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
                 systemIndex++ !== request.cacheCheckpoint!.systemMessageIndex
               )
                 return message;
-              const marker =
-                checkpointSupport("openrouter", request.model) === "responses"
-                  ? { prompt_cache_breakpoint: { mode: "explicit" } }
-                  : {
-                      cache_control: {
-                        type: "ephemeral",
-                        ...(request.cacheCheckpoint!.ttl
-                          ? { ttl: request.cacheCheckpoint!.ttl }
-                          : {}),
-                      },
-                    };
+              const marker = {
+                cache_control: {
+                  type: "ephemeral",
+                  ...(request.cacheCheckpoint!.ttl
+                    ? { ttl: request.cacheCheckpoint!.ttl }
+                    : {}),
+                },
+              };
               return {
                 ...message,
                 content: [{ type: "text", text: message.content, ...marker }],
@@ -813,16 +810,16 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     const models = [
       ...new Set([request.model, ...(this.fallbackModels ?? [])]),
     ];
+    if (request.cacheCheckpoint && !this.supportsRouteCheckpoint(models))
+      throw new ProviderInvalidRequestError(
+        "OpenRouter checkpoint requires all fallback models to use the same cache mechanism with documented support; OpenAI Chat Completions checkpoints and TTL controls are unverified; omit the checkpoint",
+      );
     for (const model of models) {
       validateRequestOptions(
         { ...request, model },
         this.name,
         "chat_completions",
       );
-      if (request.cacheCheckpoint && !this.supportsRouteCheckpoint(models))
-        throw new ProviderInvalidRequestError(
-          "OpenRouter checkpoint requires all fallback models to use the same cache mechanism",
-        );
     }
     try {
       const response = await this.fetchStreamResponseWithRetry(request);

@@ -110,6 +110,7 @@ export type ProviderTraceEvent =
       readonly endpointClass?: string;
       readonly upstreamRequestId?: string;
       readonly actualModel?: string;
+      readonly upstreamProvider?: string;
     })
   | (ProviderTraceEventBase & {
       readonly type: "provider_usage_reported";
@@ -271,11 +272,13 @@ export function emitProviderResponseMetadata(options: {
   readonly request: ChatRequest;
   readonly upstreamRequestId?: string;
   readonly actualModel?: string;
+  readonly upstreamProvider?: string;
   readonly endpointClass?: string;
 }): void {
   if (
     !options.upstreamRequestId &&
     !options.actualModel &&
+    !options.upstreamProvider &&
     !options.endpointClass
   ) {
     return;
@@ -289,6 +292,9 @@ export function emitProviderResponseMetadata(options: {
       ? { upstreamRequestId: options.upstreamRequestId }
       : {}),
     ...(options.actualModel ? { actualModel: options.actualModel } : {}),
+    ...(options.upstreamProvider
+      ? { upstreamProvider: options.upstreamProvider }
+      : {}),
     ...(options.endpointClass ? { endpointClass: options.endpointClass } : {}),
   });
 }

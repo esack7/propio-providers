@@ -444,7 +444,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
   ): Record<string, unknown> {
     return buildOpenAIChatCompletionRequestBody({
       request,
-      model: this.model,
+      model: request.model || this.model,
       mapMessage: (msg) => this.chatMessageToOpenAIMessage(msg),
       mapTool: (tool) => this.chatToolToOpenAITool(tool),
     });

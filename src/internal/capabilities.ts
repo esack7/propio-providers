@@ -148,9 +148,9 @@ function describeRoutedCaching(
     cloudflare: ["sessionAffinity"],
   };
   if (!controls[provider]) return undefined;
-  const eligible = routedCacheEligible(provider, model, checkpoint);
+  const eligible = routedCacheEligible(provider, model);
   return {
-    support: eligible ? "supported" : "unknown",
+    support: eligible || checkpoint ? "supported" : "unknown",
     mechanisms: [
       ...(eligible ? ["implicit"] : []),
       ...(provider === "gemini" && eligible ? ["reference"] : []),
@@ -167,18 +167,14 @@ function describeRoutedCaching(
   };
 }
 
-function routedCacheEligible(
-  provider: string,
-  model: string,
-  checkpoint: ReturnType<typeof checkpointSupport>,
-): boolean {
+function routedCacheEligible(provider: string, model: string): boolean {
   switch (provider) {
     case "gemini":
       return /^gemini-(?:2\.5|3)[.-]/.test(model);
     case "xai":
       return /^grok-/.test(model);
     case "openrouter":
-      return Boolean(checkpoint) || routedOpenAiCacheEligible(model);
+      return routedOpenAiCacheEligible(model);
     case "cloudflare":
       return /^(?:@cf|cf)\/(?:meta\/llama-3\.3-70b-instruct-fp8-fast|moonshotai\/kimi-k2\.6)$/.test(
         model,

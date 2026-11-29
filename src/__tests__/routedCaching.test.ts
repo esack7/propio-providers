@@ -320,11 +320,6 @@ test.each([
     "1h",
     { cache_control: { type: "ephemeral", ttl: "1h" } },
   ],
-  [
-    "openai/gpt-5.6",
-    undefined,
-    { prompt_cache_breakpoint: { mode: "explicit" } },
-  ],
 ] as const)(
   "OpenRouter serializes checkpoint for %s",
   async (model, ttl, marker) => {
@@ -492,6 +487,74 @@ test("Gemini rejects a cache reference on an undocumented model before I/O", asy
         cachedContent: "cachedContents/opaque",
       },
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("documented Gemini caching model");
   expect(mock).not.toHaveBeenCalled();
+});
+
+test("OpenRouter Claude requires explicit caching and OpenAI checkpoints stay unverified", async () => {
+  expect(
+    fixture("openrouter", "anthropic/claude-sonnet-4-6").getCapabilities()
+      .features?.promptCaching,
+  ).toMatchObject({
+    support: "supported",
+    mechanisms: ["checkpoint"],
+  });
+  const model = "openai/gpt-5.6";
+  const provider = fixture("openrouter", model);
+  expect(provider.getCapabilities().features?.promptCaching.mechanisms).toEqual(
+    ["implicit"],
+  );
+  const mock = transport();
+  for (const ttl of [undefined, "1h"] as const) {
+    await expect(
+      drain(provider, {
+        model,
+        messages: [{ role: "system", content: "stable" }],
+        cacheCheckpoint: { systemMessageIndex: 0, ...(ttl ? { ttl } : {}) },
+      }),
+    ).rejects.toThrow(
+      "OpenAI Chat Completions checkpoints and TTL controls are unverified; omit the checkpoint",
+    );
+  }
+  expect(mock).not.toHaveBeenCalled();
+});
+
+test("OpenRouter reports upstream changes for an unchanged model", async () => {
+  const model = "openai/gpt-4o";
+  const records: import("../trace.js").ProviderTraceEvent[] = [];
+  const mock = transport();
+  mock.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    body: OpenRouterTestFixture.createSseStream([
+      ...["upstream-a", "upstream-b"].map(
+        (provider) =>
+          `data: ${JSON.stringify({ model, provider, choices: [{ delta: { content: "ok" } }] })}\n\n`,
+      ),
+      "data: [DONE]\n\n",
+    ]),
+  });
+  await drain(fixture("openrouter", model), {
+    model,
+    messages: [{ role: "user", content: "hi" }],
+    trace: traceIdentity,
+    onTraceEvent: (event) => records.push(event),
+  });
+  expect(
+    records
+      .filter(
+        (event) =>
+          event.type === "provider_response_metadata" && event.upstreamProvider,
+      )
+      .map(
+        (event) =>
+          event.type === "provider_response_metadata" && [
+            event.actualModel,
+            event.upstreamProvider,
+          ],
+      ),
+  ).toEqual([
+    [model, "upstream-a"],
+    [model, "upstream-b"],
+  ]);
 });

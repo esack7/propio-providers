@@ -243,10 +243,13 @@ OpenRouter accepts `{ provider: "openrouter", sessionId: "opaque-session" }`
 for sticky routing. Configured routing constraints and `fallbackModels` remain
 on the request. Capability resolution includes the requested model and deduplicated configured fallback candidates, intersecting cache support across candidates. Explicit checkpoints
 require every candidate to use the same documented mechanism: Claude routes send
-block-level `cache_control`, and eligible OpenAI routes send
-`prompt_cache_breakpoint`. Unknown candidates reject checkpoints before I/O.
+block-level `cache_control`. OpenAI Chat Completions breakpoint and mode spelling
+through OpenRouter remains unverified, so OpenAI routes reject checkpoints and
+checkpoint TTLs before I/O; omit the checkpoint on those routes. Claude routes
+require explicit checkpoints and do not advertise automatic reuse. Unknown
+candidates reject checkpoints before I/O.
 Automatic reuse still depends on the upstream actually selected; a changed route
-can miss the cache. Returned model metadata and reported cache counters describe
+can miss the cache. Returned model and `upstreamProvider` metadata and reported cache counters describe
 the observed response rather than guaranteeing a hit.
 
 xAI accepts `{ provider: "xai", conversationId: "opaque-session" }`, sent as
@@ -256,7 +259,8 @@ Chat Completions. Cloudflare accepts
 `{ provider: "cloudflare", sessionAffinity: "opaque-session" }`, sent as
 `x-session-affinity` on Workers AI chat completions. This is prefix reuse,
 independent of AI Gateway response caching. Cache eligibility is limited to the two
-model IDs recognized by the adapter capability resolver. Affinity identifiers must contain no
+model IDs recognized by the adapter capability resolver, based on the
+[Workers AI prompt caching model list](https://developers.cloudflare.com/workers-ai/features/prompt-caching/). Affinity identifiers must contain no
 private prompt material. Omission preserves existing routing defaults.
 
 These routes preserve missing, zero and positive cached-input counters;
@@ -293,17 +297,17 @@ Attempt records include a stable attempt ID, attempt number, endpoint class, con
 
 Usage records keep input, output, cache-read, cache-write, reasoning, and total token counters distinct. Each report is marked as cumulative or delta and as reported, partial, or unavailable; missing values are never converted to zero. OpenRouter's provider-reported USD charge is retained separately when present. Reasoning tokens remain part of output tokens for providers that document them as an output-token breakdown.
 
-| Adapter    | Trace availability                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| Anthropic  | Message ID, actual model, cumulative input/output/cache/thinking usage, raw stop reason                             |
-| Bedrock    | AWS request ID, cumulative input/output/cache usage, raw stop reason; no separately returned actual model           |
-| Ollama     | Actual model and final prompt/evaluation counts; no upstream request ID                                             |
-| OpenRouter | Response ID, routed model, cumulative usage and reported charge, raw stop reason, tools-removal mutation            |
-| OpenAI     | Responses ID/model, cumulative input/output/cache/reasoning usage, raw response status                              |
-| Meta       | Responses ID/model, cumulative input/output/cache/reasoning usage, raw response status                              |
-| Gemini     | OpenAI-compatible or native Gemini usage fields, response ID/model when supplied, raw finish reason                 |
-| xAI        | Response ID/model and usage when supplied, raw finish reason/status, distinct global and regional endpoint attempts |
-| Cloudflare | OpenAI-compatible response ID/model and usage when supplied, raw finish reason                                      |
+| Adapter    | Trace availability                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic  | Message ID, actual model, cumulative input/output/cache/thinking usage, raw stop reason                                    |
+| Bedrock    | AWS request ID, cumulative input/output/cache usage, raw stop reason; no separately returned actual model                  |
+| Ollama     | Actual model and final prompt/evaluation counts; no upstream request ID                                                    |
+| OpenRouter | Response ID, routed model/upstream provider, cumulative usage and reported charge, raw stop reason, tools-removal mutation |
+| OpenAI     | Responses ID/model, cumulative input/output/cache/reasoning usage, raw response status                                     |
+| Meta       | Responses ID/model, cumulative input/output/cache/reasoning usage, raw response status                                     |
+| Gemini     | OpenAI-compatible or native Gemini usage fields, response ID/model when supplied, raw finish reason                        |
+| xAI        | Response ID/model and usage when supplied, raw finish reason/status, distinct global and regional endpoint attempts        |
+| Cloudflare | OpenAI-compatible response ID/model and usage when supplied, raw finish reason                                             |
 
 Adapter events are emitted only from fields actually returned by the installed SDK or wire response. When a traced logical request completes without any provider usage report, `withProviderTracing` emits one explicit `unavailable` usage record linked to the final attempt.
 

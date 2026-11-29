@@ -9,11 +9,6 @@ export function checkpointSupport(
   if (provider === "openrouter") {
     if (model.startsWith("anthropic/"))
       return checkpointSupport("anthropic", model.slice(10));
-    if (
-      model.startsWith("openai/") &&
-      responsesCacheSupport("openai", model.slice(7)).explicit
-    )
-      return "responses";
   }
   if (responsesCacheSupport(provider, model).explicit) return "responses";
   if (

@@ -90,7 +90,10 @@ export function emitOpenAiCompatibleSseTrace(options: {
   readonly request: ChatRequest;
   readonly endpointClass: string;
   readonly costCurrency?: string;
-  readonly state?: { responseMetadataObserved: boolean };
+  readonly state?: {
+    responseMetadataObserved: boolean;
+    upstreamProvider?: string;
+  };
 }): OpenAiTraceChunk | undefined {
   if (options.data === "[DONE]") return undefined;
   let chunk: OpenAiTraceChunk;
@@ -98,6 +101,20 @@ export function emitOpenAiCompatibleSseTrace(options: {
     chunk = JSON.parse(options.data) as OpenAiTraceChunk;
   } catch {
     return undefined;
+  }
+  const upstream = (chunk as { provider?: unknown }).provider;
+  if (
+    typeof upstream === "string" &&
+    upstream &&
+    upstream !== options.state?.upstreamProvider
+  ) {
+    emitProviderResponseMetadata({
+      provider: options.provider,
+      request: options.request,
+      upstreamProvider: upstream,
+      ...(chunk.model ? { actualModel: chunk.model } : {}),
+    });
+    if (options.state) options.state.upstreamProvider = upstream;
   }
   emitOpenAiCompatibleTrace({
     provider: options.provider,
