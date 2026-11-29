@@ -165,7 +165,10 @@ function validateLiveUsage(record, r, label) {
   validateUpstream(record, r);
 }
 function validateSessionDelta(delta, r, session, label) {
-  requireEvidence(delta, `${label}: explicit fresh-session usage delta required`);
+  requireEvidence(
+    delta,
+    `${label}: explicit fresh-session usage delta required`,
+  );
   requireEvidence(
     [
       delta.sessionId === r.sessionId,
@@ -319,7 +322,8 @@ function validateEvalConfiguration(pair) {
 }
 function validateEvalKind(pair) {
   const provider = pair.candidate.configuration.effective?.settings?.provider;
-  const message = "eval: scripted evidence cannot satisfy real-model comparison";
+  const message =
+    "eval: scripted evidence cannot satisfy real-model comparison";
   if (pair.kind === "scripted") {
     requireEvidence(provider === "scripted", message);
     return;
