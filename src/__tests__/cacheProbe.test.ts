@@ -1,9 +1,52 @@
 import type { LLMProvider } from "../interface.js";
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { ChatRequest } from "../types.js";
 import { emitProviderUsage, withProviderTracing } from "../trace.js";
 // The opt-in CLI exports its credential-free runner without loading dist or credentials.
 // @ts-expect-error JavaScript CLI has no declaration file.
 import { runCacheProbe } from "../../scripts/cache-probe.mjs";
+
+test("probe imports without build output and CLI loads its module-relative artifact", () => {
+  const root = mkdtempSync(join(tmpdir(), "cache-probe-"));
+  try {
+    mkdirSync(join(root, "scripts"));
+    const script = join(root, "scripts/cache-probe.mjs");
+    copyFileSync(
+      new URL("../../scripts/cache-probe.mjs", import.meta.url),
+      script,
+    );
+    const output = execFileSync(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `const probe = await import(${JSON.stringify(pathToFileURL(script).href)}); console.log(typeof probe.runCacheProbe);`,
+    ]);
+    expect(output.toString().trim()).toBe("function");
+
+    mkdirSync(join(root, "dist"));
+    writeFileSync(join(root, "package.json"), '{"type":"module"}');
+    writeFileSync(
+      join(root, "dist/index.js"),
+      'console.log("loaded probe artifact"); process.exit(0);',
+    );
+    expect(
+      execFileSync(process.execPath, [script], { cwd: tmpdir() })
+        .toString()
+        .trim(),
+    ).toBe("loaded probe artifact");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test.each([undefined, 0, 128])(
   "probe prints observed usage or explicit unavailability (%s)",

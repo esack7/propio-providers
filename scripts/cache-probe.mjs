@@ -3,8 +3,11 @@ import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 async function main() {
-  const { createProvider, withProviderTracing } =
-    await import("../dist/index.js");
+  // This artifact exists after build; source-only quality checks must not resolve it.
+  const providerModuleUrl = new URL("../dist/index.js", import.meta.url);
+  const { createProvider, withProviderTracing } = await import(
+    providerModuleUrl.href
+  );
   const [file, model, prefixTokensArg = "4096"] = process.argv.slice(2);
   if (!file || !model)
     throw new Error(
