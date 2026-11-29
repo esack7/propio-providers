@@ -155,8 +155,9 @@ required or named choice was requested.
 `{ provider: "ollama", keepAlive: 300 }` (seconds of model residency, not a cache
 checkpoint) or `{ provider: "anthropic", temperature: 0.5 }`. Other API adapters
 accept their own discriminator and `temperature` (0–1 for Bedrock/Anthropic,
-0–2 otherwise), subject to model restrictions. Reasoning OpenAI models and
-Anthropic thinking reject temperature. ChatGPT plan access rejects extensions.
+0–2 otherwise), subject to model restrictions. Original GPT-5 and o1/o3/o4 reasoning models and
+Anthropic thinking reject temperature; model names outside those documented
+restrictions retain normal temperature forwarding. ChatGPT plan access rejects extensions.
 Invalid values, cross-provider options and unknown fields fail before submission.
 No extension can override roles, models, endpoints, authentication or whole bodies.
 These controls have credential-free fixture coverage; live model acceptance is
@@ -168,6 +169,9 @@ not claimed by this slice.
 last stable system message (index among system messages). Put runtime facts in
 later system messages; all instructions remain visible. Legacy consumers still
 receive ordinary text messages. Omission preserves uncached request defaults.
+Bedrock sends all nonempty system messages in order even without a checkpoint.
+Empty non-boundary system blocks are omitted on both native checkpoint paths;
+checkpoint indices still refer to the original system-message list.
 Anthropic sends block-level ephemeral `cache_control`; Bedrock sends one native
 `cachePoint` after that block. Tools precede system content in the cached prefix;
 changing tools or earlier instructions invalidates reuse. This does not enable
@@ -186,6 +190,30 @@ cache categories must not be added to provider totals. Fixture coverage is
 experimental evidence; live acceptance remains pending. See the
 [Anthropic caching guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
 and [Bedrock caching guide](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html).
+
+### Responses prompt caching
+
+OpenAI API and Meta cache controls use `providerOptions`, for example
+`{ provider: "openai", promptCacheKey: "opaque-session-id", promptCacheRetention: "24h" }`.
+Keys must be nonempty and at most 64 characters. Retention is `in-memory` or
+`24h`; extended retention requires a supported model and explicit selection.
+The capability resolver describes documented Responses families; unknown model IDs
+remain usable with ordinary defaults and reject explicit cache controls.
+OpenAI GPT-5.5 additionally accepts `cacheCheckpoint`, serialized as
+`prompt_cache_breakpoint` on developer input content. Breakpoints do not accept
+`ttl`; select retention separately. Other recognized OpenAI models use automatic
+prefix reuse. Meta Muse Spark 1.1 uses automatic reuse with optional routing and
+retention hints, and preserves encrypted reasoning and commentary continuation.
+
+ChatGPT plan access has independent capabilities: optional cache controls remain
+unverified and are rejected. Stable developer instructions and completed-response
+cached-input counters are preserved. Cache misses and continuation retain the
+selected token source and transport; no API billing fallback is introduced.
+API and Meta likewise keep their configured credentials and endpoint on retries.
+Reported cached input retains missing, zero, and positive values; cache writes
+remain unknown when no documented counter is returned. Cache counts overlap input
+tokens and must not be added to totals. All paths remain experimental with
+credential-free fixtures; live cache acceptance is pending.
 
 ### Configuration
 

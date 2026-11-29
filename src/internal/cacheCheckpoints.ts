@@ -1,10 +1,12 @@
+import { responsesCacheSupport } from "./responsesCaching.js";
 import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
 
 /** Deliberately bounded eligibility; future IDs remain usable without controls. */
 export function checkpointSupport(
   provider: string,
   model: string,
-): "claude" | "nova" | undefined {
+): "claude" | "nova" | "responses" | undefined {
+  if (responsesCacheSupport(provider, model).explicit) return "responses";
   if (
     provider === "anthropic" &&
     /^claude-(?:(?:sonnet|opus|haiku)-4-(?:5|6)|(?:sonnet|opus)-4)(?:$|-\d{8}$)/.test(
@@ -62,6 +64,10 @@ export function validateCacheCheckpoint(
     boundary.ttl !== "1h"
   )
     fail("ttl must be 5m or 1h");
+  if (support === "responses" && boundary.ttl !== undefined)
+    fail(
+      "Responses breakpoints do not accept ttl; use providerOptions.promptCacheRetention",
+    );
   if (support === "nova" && boundary.ttl === "1h")
     fail("Nova supports only the default 5m TTL");
 }

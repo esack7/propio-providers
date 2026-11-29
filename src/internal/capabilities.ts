@@ -1,3 +1,4 @@
+import { responsesCacheSupport } from "./responsesCaching.js";
 import { checkpointSupport } from "./cacheCheckpoints.js";
 import type { ModelCapabilities, ProviderCapabilities } from "../interface.js";
 
@@ -39,7 +40,7 @@ export function describeModelCapabilities(
     parallelToolCalls: known ? "supported" : "unknown",
     exposedReasoning: known ? "supported" : "unknown",
     structuredOutput: "unknown",
-    promptCaching: describePromptCaching(provider, checkpoint),
+    promptCaching: describePromptCaching(provider, checkpoint, model),
     usage: "supported",
     requestControls: describeRequestControls(provider),
   };
@@ -48,7 +49,25 @@ export function describeModelCapabilities(
 function describePromptCaching(
   provider: string,
   checkpoint: ReturnType<typeof checkpointSupport>,
+  model: string,
 ): ModelCapabilities["promptCaching"] {
+  const responses = responsesCacheSupport(provider, model);
+  if (responses.automatic || provider === "openai-chatgpt")
+    return {
+      support: responses.automatic ? "supported" : "unknown",
+      mechanisms: responses.explicit
+        ? ["implicit", "checkpoint"]
+        : ["implicit"],
+      controls: responses.automatic
+        ? [
+            "promptCacheKey",
+            "promptCacheRetention",
+            ...(responses.explicit ? ["cacheCheckpoint"] : []),
+          ]
+        : [],
+      readTokens: "supported",
+      writeTokens: "unknown",
+    };
   const counters = checkpoint
     ? "supported"
     : provider === "ollama"

@@ -1,3 +1,4 @@
+import { responsesCacheFields } from "./responsesCaching.js";
 import {
   validateRequestOptions,
   requestOptionFields,
@@ -210,10 +211,26 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
       model: request.model || this.model,
       input: this.messagesToInput(request.messages),
       ...requestOptionFields(request, "responses"),
+      ...responsesCacheFields(request),
       stream: true,
       store: false,
       include: ["reasoning.encrypted_content"],
     };
+
+    if (request.cacheCheckpoint) {
+      const systems = (body.input as Record<string, unknown>[]).filter(
+        (item) => item.role === "system",
+      );
+      const boundary = systems[request.cacheCheckpoint.systemMessageIndex];
+      for (const system of systems) system.role = "developer";
+      boundary.content = [
+        {
+          type: "input_text",
+          text: boundary.content,
+          prompt_cache_breakpoint: true,
+        },
+      ];
+    }
 
     if (request.tools?.length) {
       body.tools = request.tools.map(createResponsesFunctionTool);

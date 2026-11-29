@@ -164,6 +164,7 @@ export class BedrockProvider extends BaseProvider {
     const systemMessages = request.messages.filter((m) => m.role === "system");
     const system: NonNullable<ConverseStreamCommand["input"]["system"]> = [];
     systemMessages.forEach((message, index) => {
+      if (!message.content.trim()) return;
       system.push({ text: message.content });
       if (index === request.cacheCheckpoint?.systemMessageIndex) {
         system.push({

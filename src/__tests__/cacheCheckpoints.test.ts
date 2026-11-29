@@ -214,3 +214,47 @@ test.each([undefined, 0, 1200])(
     }
   },
 );
+
+test.each(["anthropic", "bedrock"] as const)(
+  "%s omits empty blocks without moving the original checkpoint",
+  async (type) => {
+    await drain(type, {
+      messages: [
+        { role: "system", content: "" },
+        { role: "system", content: "Stable" },
+        { role: "system", content: "  " },
+        { role: "system", content: "Runtime" },
+        { role: "user", content: "Hi" },
+      ],
+      cacheCheckpoint: { systemMessageIndex: 1 },
+    });
+    const body =
+      type === "anthropic"
+        ? anthropicCreate.mock.calls[0][0]
+        : bedrockSend.mock.calls[0][0].input;
+    expect(body.system).toEqual(
+      type === "anthropic"
+        ? [
+            {
+              type: "text",
+              text: "Stable",
+              cache_control: { type: "ephemeral" },
+            },
+            { type: "text", text: "Runtime" },
+          ]
+        : [
+            { text: "Stable" },
+            { cachePoint: { type: "default" } },
+            { text: "Runtime" },
+          ],
+    );
+  },
+);
+
+test("Bedrock retains every nonempty system instruction without a checkpoint", async () => {
+  await drain("bedrock", { cacheCheckpoint: undefined });
+  expect(bedrockSend.mock.calls[0][0].input.system).toEqual([
+    { text: "Stable instructions" },
+    { text: "Runtime A" },
+  ]);
+});
