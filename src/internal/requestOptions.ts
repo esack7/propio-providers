@@ -105,7 +105,7 @@ function validateOptionsShape(
       : []),
   ];
   if (Object.keys(options).some((key) => !allowed.includes(key)))
-    fail(`providerOptions only accepts provider and ${field}`);
+    fail(`providerOptions only accepts ${allowed.join(", ")}`);
 }
 
 function validateChoiceValue(

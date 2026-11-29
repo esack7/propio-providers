@@ -210,3 +210,64 @@ test.each(["gpt-5.5", "gpt-5.5-2026-04-23", "gpt-6-future"])(
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).temperature).toBe(0.5);
   },
 );
+
+test.each([
+  ["gpt-5", "24h"],
+  ["gpt-4.1", "24h"],
+  ["gpt-5.1-codex-mini", "24h"],
+  ["gpt-5.1-codex-max", "24h"],
+  ["gpt-5-chat-latest", "in-memory"],
+  ["gpt-5-pro", "in-memory"],
+] as const)(
+  "%s forwards documented cache controls",
+  async (model, retention) => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: OpenRouterTestFixture.createSseStream([]),
+    });
+    globalThis.fetch = fetchMock;
+    await drain("openai", {
+      model,
+      messages: [{ role: "user", content: "Hi" }],
+      providerOptions: {
+        provider: "openai",
+        promptCacheKey: "shared-prefix",
+        promptCacheRetention: retention,
+      },
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      prompt_cache_key: "shared-prefix",
+      prompt_cache_retention:
+        retention === "in-memory" ? "in_memory" : retention,
+    });
+    expect(
+      provider("openai", model).getCapabilities().features?.promptCaching
+        .controls,
+    ).toContain("promptCacheKey");
+  },
+);
+
+test.each([
+  { providerOptions: { provider: "openai", promptCacheKey: "" } },
+  { providerOptions: { provider: "openai", promptCacheKey: "   " } },
+  { providerOptions: { provider: "openai", promptCacheKey: "x".repeat(65) } },
+  { providerOptions: { provider: "openai", promptCacheRetention: "forever" } },
+  {
+    model: "gpt-4o",
+    providerOptions: { provider: "openai", promptCacheRetention: "24h" },
+  },
+  { cacheCheckpoint: { systemMessageIndex: 0, ttl: "5m" } },
+  { model: "gpt-4.1", cacheCheckpoint: { systemMessageIndex: 0 } },
+])("invalid cache request fails before I/O: %j", async (overrides) => {
+  const fetchMock = jest.fn();
+  globalThis.fetch = fetchMock;
+  await expect(
+    drain("openai", {
+      model: "gpt-5.5",
+      messages: [{ role: "system", content: "Stable" }],
+      ...overrides,
+    } as ChatRequest),
+  ).rejects.toThrow();
+  expect(fetchMock).not.toHaveBeenCalled();
+});

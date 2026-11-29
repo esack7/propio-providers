@@ -1,18 +1,44 @@
 import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
 
-/** Documented Responses families; unknown IDs retain ordinary request defaults. */
+// Extended-retention IDs from the OpenAI prompt-caching guide. Keep this
+// independent of routing-key support: variants need not share retention policies.
+const extendedRetentionModels = new Set([
+  "gpt-5.5",
+  "gpt-5.5-pro",
+  "gpt-5.4",
+  "gpt-5.2",
+  "gpt-5.1-codex-max",
+  "gpt-5.1",
+  "gpt-5.1-codex",
+  "gpt-5.1-codex-mini",
+  "gpt-5.1-chat-latest",
+  "gpt-5",
+  "gpt-5-codex",
+  "gpt-4.1",
+]);
+
+/** Known Responses families accept routing keys independently of retention. */
 export function responsesCacheSupport(provider: string, model: string) {
   const id = model.replace(/-\d{4}-\d{2}-\d{2}$/, "");
   const openai = provider === "openai";
+  const family = id.split("-");
   const automatic = openai
-    ? /^(?:gpt-4o(?:-mini)?|gpt-4\.1(?:-mini|-nano)?|gpt-5(?:\.[1-5])?(?:-mini|-nano|-codex)?|o[134](?:-mini)?)$/.test(
-        id,
-      )
+    ? [
+        "gpt-4o",
+        "gpt-4.1",
+        "gpt-5",
+        "gpt-5.1",
+        "gpt-5.2",
+        "gpt-5.3",
+        "gpt-5.4",
+        "gpt-5.5",
+      ].some((base) => id === base || id.startsWith(`${base}-`)) ||
+      ["o1", "o3", "o4"].includes(family[0])
     : provider === "meta" && id === "muse-spark-1.1";
   return {
     automatic,
     explicit: openai && id === "gpt-5.5",
-    extended: automatic && (!openai || /^gpt-5\.[1-5]$/.test(id)),
+    extended: automatic && (!openai || extendedRetentionModels.has(id)),
   };
 }
 
@@ -65,7 +91,12 @@ export function responsesCacheFields(
     ...(options &&
     "promptCacheRetention" in options &&
     options.promptCacheRetention !== undefined
-      ? { prompt_cache_retention: options.promptCacheRetention }
+      ? {
+          prompt_cache_retention:
+            options.promptCacheRetention === "in-memory"
+              ? "in_memory"
+              : options.promptCacheRetention,
+        }
       : {}),
   };
 }

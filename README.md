@@ -196,11 +196,18 @@ and [Bedrock caching guide](https://docs.aws.amazon.com/bedrock/latest/userguide
 OpenAI API and Meta cache controls use `providerOptions`, for example
 `{ provider: "openai", promptCacheKey: "opaque-session-id", promptCacheRetention: "24h" }`.
 Keys must be nonempty and at most 64 characters. Retention is `in-memory` or
-`24h`; extended retention requires a supported model and explicit selection.
+`24h` (the adapter sends `in_memory` for `in-memory`); extended retention requires a supported model and explicit selection.
 The capability resolver describes documented Responses families; unknown model IDs
 remain usable with ordinary defaults and reject explicit cache controls.
-OpenAI GPT-5.5 additionally accepts `cacheCheckpoint`, serialized as
-`prompt_cache_breakpoint` on developer input content. Breakpoints do not accept
+Extended retention follows the explicit model list in the
+[OpenAI caching guide](https://developers.openai.com/api/docs/guides/prompt-caching),
+including GPT-5, GPT-4.1 and GPT-5.1 Codex variants. Routing-key support is
+resolved separately for recognized Responses families and their variants.
+[Meta documents routing keys and Responses retention](https://dev.meta.ai/docs/prompt-caching).
+The experimental OpenAI GPT-5.5 mapping additionally accepts `cacheCheckpoint`, serialized as
+`prompt_cache_breakpoint` on developer input content. Enabling this mapping converts system input roles to developer, changing the serialized prefix.
+Current OpenAI documentation assigns explicit breakpoints to GPT-5.6 and later;
+the GPT-5.5 mapping still requires transport verification. Breakpoints do not accept
 `ttl`; select retention separately. Other recognized OpenAI models use automatic
 prefix reuse. Meta Muse Spark 1.1 uses automatic reuse with optional routing and
 retention hints, and preserves encrypted reasoning and commentary continuation.
@@ -209,7 +216,7 @@ ChatGPT plan access has independent capabilities: optional cache controls remain
 unverified and are rejected. Stable developer instructions and completed-response
 cached-input counters are preserved. Cache misses and continuation retain the
 selected token source and transport; no API billing fallback is introduced.
-API and Meta likewise keep their configured credentials and endpoint on retries.
+API and Meta fixtures cover configured credentials and endpoint across continuation.
 Reported cached input retains missing, zero, and positive values; cache writes
 remain unknown when no documented counter is returned. Cache counts overlap input
 tokens and must not be added to totals. All paths remain experimental with
