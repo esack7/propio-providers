@@ -53,21 +53,32 @@ function describePromptCaching(
 ): ModelCapabilities["promptCaching"] {
   const responses = responsesCacheSupport(provider, model);
   if (responses.automatic || provider === "openai-chatgpt")
-    return {
-      support: responses.automatic ? "supported" : "unknown",
-      mechanisms: responses.explicit
-        ? ["implicit", "checkpoint"]
-        : ["implicit"],
-      controls: responses.automatic
-        ? [
-            "promptCacheKey",
-            "promptCacheRetention",
-            ...(responses.explicit ? ["cacheCheckpoint"] : []),
-          ]
-        : [],
-      readTokens: "supported",
-      writeTokens: "unknown",
-    };
+    return describeResponsesCaching(responses);
+  return describeCheckpointCaching(provider, checkpoint);
+}
+
+function describeResponsesCaching(
+  responses: ReturnType<typeof responsesCacheSupport>,
+): ModelCapabilities["promptCaching"] {
+  return {
+    support: responses.automatic ? "supported" : "unknown",
+    mechanisms: responses.explicit ? ["implicit", "checkpoint"] : ["implicit"],
+    controls: responses.automatic
+      ? [
+          "promptCacheKey",
+          "promptCacheRetention",
+          ...(responses.explicit ? ["cacheCheckpoint"] : []),
+        ]
+      : [],
+    readTokens: "supported",
+    writeTokens: "unknown",
+  };
+}
+
+function describeCheckpointCaching(
+  provider: string,
+  checkpoint: ReturnType<typeof checkpointSupport>,
+): ModelCapabilities["promptCaching"] {
   const counters = checkpoint
     ? "supported"
     : provider === "ollama"
