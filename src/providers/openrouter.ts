@@ -144,9 +144,9 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   getCapabilities(
     model?: string,
   ): import("../interface.js").ProviderCapabilities {
-    const models = this.fallbackModels?.length
-      ? this.fallbackModels
-      : [model || this.model];
+    const models = [
+      ...new Set([model || this.model, ...(this.fallbackModels ?? [])]),
+    ];
     const result = super.getCapabilities(models[0]);
     if (!result.features || models.length < 2) return result;
     const caches = models.map(
@@ -793,10 +793,10 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
-    const models = this.fallbackModels?.length
-      ? this.fallbackModels
-      : [request.model || this.model];
-    request = { ...request, model: models[0]! };
+    request = { ...request, model: request.model || this.model };
+    const models = [
+      ...new Set([request.model, ...(this.fallbackModels ?? [])]),
+    ];
     for (const model of models) {
       validateRequestOptions(
         { ...request, model },

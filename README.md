@@ -228,6 +228,42 @@ remain unknown when no documented counter is returned. Cache counts overlap inpu
 tokens and must not be added to totals. All paths remain experimental with
 credential-free fixtures; live cache acceptance is pending.
 
+### Routed prompt caching (experimental)
+
+Gemini's OpenAI-compatible chat route accepts
+`{ provider: "gemini", cachedContent: "cachedContents/resource" }` for recognized
+Gemini 2.5/3 models. The caller owns the resource, its model match, expiration,
+creation and deletion. Referenced resources own system instructions and tool
+definitions: omit those from the request to prevent duplication. User messages
+and signed tool history remain on the ordinary compatibility path. Expired or
+model-mismatched resources surface the upstream error; no uncached replay is
+introduced.
+
+OpenRouter accepts `{ provider: "openrouter", sessionId: "opaque-session" }`
+for sticky routing. Configured routing constraints and `fallbackModels` remain
+on the request. Capability resolution includes the requested model and deduplicated configured fallback candidates, intersecting cache support across candidates. Explicit checkpoints
+require every candidate to use the same documented mechanism: Claude routes send
+block-level `cache_control`, and eligible OpenAI routes send
+`prompt_cache_breakpoint`. Unknown candidates reject checkpoints before I/O.
+Automatic reuse still depends on the upstream actually selected; a changed route
+can miss the cache. Returned model metadata and reported cache counters describe
+the observed response rather than guaranteeing a hit.
+
+xAI accepts `{ provider: "xai", conversationId: "opaque-session" }`, sent as
+`x-grok-conv-id` on both Chat Completions and Responses, including regional
+endpoint retries. Reasoning requests select Responses; ordinary requests select
+Chat Completions. Cloudflare accepts
+`{ provider: "cloudflare", sessionAffinity: "opaque-session" }`, sent as
+`x-session-affinity` on Workers AI chat completions. This is prefix reuse,
+independent of AI Gateway response caching. Cache eligibility is limited to the two
+model IDs recognized by the adapter capability resolver. Affinity identifiers must contain no
+private prompt material. Omission preserves existing routing defaults.
+
+These routes preserve missing, zero and positive cached-input counters;
+OpenRouter also retains reported `prompt_tokens_details.cache_write_tokens`.
+Cache categories overlap input totals. Credential-free fixtures pin request
+routes and controls; live cache hits and model/region eligibility remain pending.
+
 ### Configuration
 
 - `validateProvidersConfig(value)` — validate an arbitrary parsed value as a `ProvidersConfig`
@@ -336,39 +372,3 @@ Text is supported; images and hosted tools are explicitly rejected pending verif
 ## License
 
 MIT
-
-### Routed prompt caching (experimental)
-
-Gemini's OpenAI-compatible chat route accepts
-`{ provider: "gemini", cachedContent: "cachedContents/resource" }` for recognized
-Gemini 2.5/3 models. The caller owns the resource, its model match, expiration,
-creation and deletion. Referenced resources own system instructions and tool
-definitions: omit those from the request to prevent duplication. User messages
-and signed tool history remain on the ordinary compatibility path. Expired or
-model-mismatched resources surface the upstream error; no uncached replay is
-introduced.
-
-OpenRouter accepts `{ provider: "openrouter", sessionId: "opaque-session" }`
-for sticky routing. Configured routing constraints and `fallbackModels` remain
-on the request. Capability resolution uses the configured fallback candidates
-when present, intersecting cache support across candidates. Explicit checkpoints
-require every candidate to use the same documented mechanism: Claude routes send
-block-level `cache_control`, and eligible OpenAI routes send
-`prompt_cache_breakpoint`. Unknown candidates reject checkpoints before I/O.
-Automatic reuse still depends on the upstream actually selected; a changed route
-can miss the cache. Returned model metadata and reported cache counters describe
-the observed response rather than guaranteeing a hit.
-
-xAI accepts `{ provider: "xai", conversationId: "opaque-session" }`, sent as
-`x-grok-conv-id` on both Chat Completions and Responses, including regional
-endpoint retries. Reasoning requests select Responses; ordinary requests select
-Chat Completions. Cloudflare accepts
-`{ provider: "cloudflare", sessionAffinity: "opaque-session" }`, sent as
-`x-session-affinity` on Workers AI chat completions. This is prefix reuse,
-independent of AI Gateway response caching. Affinity identifiers must contain no
-private prompt material. Omission preserves existing routing defaults.
-
-These routes preserve missing, zero and positive cached-input counters;
-OpenRouter also retains reported `prompt_tokens_details.cache_write_tokens`.
-Cache categories overlap input totals. Credential-free fixtures pin request
-routes and controls; live cache hits and model/region eligibility remain pending.

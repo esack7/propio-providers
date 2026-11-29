@@ -100,9 +100,9 @@ test("Gemini cache reference owns instructions and tools", async () => {
   expect(mock.mock.calls[0][0]).toBe(
     "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   );
-  expect(JSON.parse(mock.mock.calls[0][1].body).cached_content).toBe(
-    "cachedContents/opaque",
-  );
+  expect(
+    JSON.parse(mock.mock.calls[0][1].body).extra_body.google.cached_content,
+  ).toBe("cachedContents/opaque");
   await expect(
     drain(provider, {
       ...request,
@@ -127,10 +127,13 @@ test("OpenRouter validates actual fallback route before submitting checkpoints",
     drain(fixture("openrouter", request.model, ["unknown/model"]), request),
   ).rejects.toThrow("checkpoint");
   expect(mock).not.toHaveBeenCalled();
-  await drain(fixture("openrouter", "unknown/model", [request.model]), {
-    ...request,
-    model: "unknown/model",
-  });
+  await expect(
+    drain(fixture("openrouter", "unknown/model", [request.model]), {
+      ...request,
+      model: "unknown/model",
+    }),
+  ).rejects.toThrow("checkpoint");
+  await drain(fixture("openrouter", request.model, [request.model]), request);
   expect(mock).toHaveBeenCalledTimes(1);
   expect(mock.mock.calls[0][0]).toBe(
     "https://openrouter.ai/api/v1/chat/completions",
@@ -196,7 +199,9 @@ test.each(["gemini", "openrouter", "xai", "cloudflare"] as const)(
       expect(usage[0]).toMatchObject({
         usage: { inputTokens: 30, totalTokens: 31 },
       });
-      expect(usage[0]!.usage.cacheReadInputTokens).toBe(count);
+      expect(usage[0]!.usage!.cacheReadInputTokens).toBe(count);
+      if (type === "openrouter")
+        expect(usage[0]!.usage!.cacheWriteInputTokens).toBe(count);
     }
   },
 );
@@ -227,3 +232,246 @@ test.each(["gemini", "openrouter", "xai", "cloudflare"] as const)(
     expect(mock).not.toHaveBeenCalled();
   },
 );
+
+const traceIdentity = {
+  sessionId: "s",
+  runId: "r",
+  turnId: "t",
+  requestId: "q",
+  operationId: "op",
+  purpose: "answer" as const,
+};
+
+test.each([false, true])(
+  "xAI regional fallback retains affinity, responses=%s",
+  async (requestReasoning) => {
+    const mock = transport(requestReasoning);
+    mock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    await drain(fixture("xai", "grok-4"), {
+      model: "grok-4",
+      messages: [{ role: "user", content: "hi" }],
+      requestReasoning,
+      providerOptions: { provider: "xai", conversationId: "opaque" },
+    });
+    expect(mock).toHaveBeenCalledTimes(2);
+    const path = requestReasoning ? "responses" : "chat/completions";
+    expect(mock.mock.calls.map(([url]) => url)).toEqual([
+      `https://api.x.ai/v1/${path}`,
+      `https://us-east-1.api.x.ai/v1/${path}`,
+    ]);
+    for (const [, options] of mock.mock.calls) {
+      expect(options.headers["x-grok-conv-id"]).toBe("opaque");
+      expect(JSON.parse(options.body).model).toBe("grok-4");
+    }
+  },
+);
+
+test.each([undefined, 0, 20])(
+  "xAI Responses retains cache reads %s",
+  async (count) => {
+    const records: import("../trace.js").ProviderTraceEvent[] = [];
+    const mock = transport(true);
+    mock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: OpenRouterTestFixture.createSseStream([
+        `data: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: { input_tokens: 30, output_tokens: 1, total_tokens: 31, input_tokens_details: { cached_tokens: count } } } })}\n\n`,
+      ]),
+    });
+    await drain(fixture("xai", "grok-4"), {
+      model: "grok-4",
+      messages: [{ role: "user", content: "hi" }],
+      requestReasoning: true,
+      trace: traceIdentity,
+      onTraceEvent: (event) => records.push(event),
+    });
+    const usage = records.filter(
+      (event) => event.type === "provider_usage_reported",
+    );
+    expect(usage).toHaveLength(1);
+    expect(usage[0]!.usage!.cacheReadInputTokens).toBe(count);
+    expect(usage[0]!.usage!.totalTokens).toBe(31);
+  },
+);
+
+test.each([
+  [
+    "anthropic/claude-sonnet-4-6",
+    "1h",
+    { cache_control: { type: "ephemeral", ttl: "1h" } },
+  ],
+  [
+    "openai/gpt-5.6",
+    undefined,
+    { prompt_cache_breakpoint: { mode: "explicit" } },
+  ],
+] as const)(
+  "OpenRouter serializes checkpoint for %s",
+  async (model, ttl, marker) => {
+    const mock = transport();
+    await drain(fixture("openrouter", model), {
+      model,
+      messages: [
+        { role: "system", content: "stable" },
+        { role: "user", content: "runtime" },
+      ],
+      cacheCheckpoint: { systemMessageIndex: 0, ...(ttl ? { ttl } : {}) },
+    });
+    const body = JSON.parse(mock.mock.calls[0][1].body);
+    expect(body.model).toBe(model);
+    expect(body.messages[0].content).toEqual([
+      { type: "text", text: "stable", ...marker },
+    ]);
+    expect(body.messages[1].content).toBe("runtime");
+  },
+);
+
+test("OpenRouter reports changed unknown route without rewriting the requested model", async () => {
+  const records: import("../trace.js").ProviderTraceEvent[] = [];
+  const mock = transport();
+  mock.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    body: OpenRouterTestFixture.createSseStream([
+      'data: {"id":"route","model":"unknown/upstream","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+      "data: [DONE]\n\n",
+    ]),
+  });
+  await drain(fixture("openrouter", "openai/gpt-4o", ["unknown/upstream"]), {
+    model: "openai/gpt-4o",
+    messages: [{ role: "user", content: "hi" }],
+    trace: traceIdentity,
+    onTraceEvent: (event) => records.push(event),
+  });
+  expect(JSON.parse(mock.mock.calls[0][1].body)).toMatchObject({
+    model: "openai/gpt-4o",
+    models: ["unknown/upstream"],
+  });
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      type: "provider_response_metadata",
+      actualModel: "unknown/upstream",
+    }),
+  );
+});
+
+test("Gemini cache reference coexists with thinking and signed tool history using the configured model", async () => {
+  const mock = transport();
+  await drain(fixture("gemini", "gemini-3.1-pro-preview"), {
+    model: "",
+    requestReasoning: true,
+    providerOptions: {
+      provider: "gemini",
+      cachedContent: "cachedContents/opaque",
+    },
+    messages: [
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          {
+            id: "call",
+            thoughtSignature: "signature",
+            function: { name: "lookup", arguments: {} },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: "",
+        toolResults: [
+          { toolCallId: "call", toolName: "lookup", content: "result" },
+        ],
+      },
+    ],
+  });
+  const body = JSON.parse(mock.mock.calls[0][1].body);
+  expect(body.model).toBe("gemini-3.1-pro-preview");
+  expect(body.cached_content).toBeUndefined();
+  expect(body.extra_body.google).toEqual({
+    cached_content: "cachedContents/opaque",
+    thinking_config: { include_thoughts: true },
+  });
+  expect(
+    body.messages[0].tool_calls[0].extra_content.google.thought_signature,
+  ).toBe("signature");
+});
+
+test.each(["expired", "model mismatch"])(
+  "Gemini surfaces %s resource rejection without replay",
+  async (message) => {
+    const mock = transport();
+    mock.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ error: { message } }),
+    });
+    await expect(
+      drain(fixture("gemini", "gemini-2.5-flash"), {
+        model: "gemini-2.5-flash",
+        messages: [{ role: "user", content: "hi" }],
+        providerOptions: {
+          provider: "gemini",
+          cachedContent: "cachedContents/opaque",
+        },
+      }),
+    ).rejects.toThrow(message);
+    expect(mock).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([undefined, 0, 20])(
+  "Gemini native usage retains cache reads %s",
+  async (count) => {
+    const records: import("../trace.js").ProviderTraceEvent[] = [];
+    const mock = transport();
+    mock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: OpenRouterTestFixture.createSseStream([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }], usage_metadata: { prompt_token_count: 30, candidates_token_count: 1, total_token_count: 31, cached_content_token_count: count } })}\n\n`,
+        "data: [DONE]\n\n",
+      ]),
+    });
+    await drain(fixture("gemini", "gemini-2.5-flash"), {
+      model: "gemini-2.5-flash",
+      messages: [{ role: "user", content: "hi" }],
+      trace: traceIdentity,
+      onTraceEvent: (event) => records.push(event),
+    });
+    const usage = records.filter(
+      (event) => event.type === "provider_usage_reported",
+    );
+    expect(usage).toHaveLength(1);
+    expect(usage[0]!.usage!.cacheReadInputTokens).toBe(count);
+    expect(usage[0]!.usage!.totalTokens).toBe(31);
+  },
+);
+
+test("OpenRouter capability queries retain the caller-selected model among route candidates", () => {
+  const provider = fixture("openrouter", "anthropic/claude-sonnet-4-6", [
+    "anthropic/claude-sonnet-4-6",
+  ]);
+  expect(
+    provider.getCapabilities("unknown/model").features?.promptCaching,
+  ).toMatchObject({
+    support: "unknown",
+    mechanisms: [],
+    controls: ["sessionId"],
+  });
+});
+
+test("Gemini rejects a cache reference on an undocumented model before I/O", async () => {
+  const mock = transport();
+  await expect(
+    drain(fixture("gemini", "unknown/model"), {
+      model: "unknown/model",
+      messages: [{ role: "user", content: "hi" }],
+      providerOptions: {
+        provider: "gemini",
+        cachedContent: "cachedContents/opaque",
+      },
+    }),
+  ).rejects.toThrow();
+  expect(mock).not.toHaveBeenCalled();
+});
