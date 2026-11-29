@@ -124,6 +124,27 @@ function validateChoiceValue(
     fail("toolChoice.name must name a tool in request.tools");
 }
 
+// Exact legacy reasoning families; newer configured models keep their controls.
+// https://developers.openai.com/api/docs/guides/reasoning
+const noTemperatureModels = new Set([
+  "gpt-5",
+  "gpt-5-mini",
+  "gpt-5-nano",
+  "gpt-5-pro",
+  "gpt-5-codex",
+  "o1",
+  "o1-mini",
+  "o1-preview",
+  "o1-pro",
+  "o3",
+  "o3-mini",
+  "o3-pro",
+  "o3-deep-research",
+  "o4",
+  "o4-mini",
+  "o4-mini-deep-research",
+]);
+
 function validateTemperatureMode(
   request: ChatRequest,
   provider: string,
@@ -134,9 +155,7 @@ function validateTemperatureMode(
   const reasoning = provider === "anthropic" && request.requestReasoning;
   const reasoningModel =
     provider === "openai" &&
-    /^(?:gpt-5(?:-mini|-nano)?|o[134](?:-mini)?)(?:-\d{4}-\d{2}-\d{2})?$/.test(
-      request.model,
-    );
+    noTemperatureModels.has(request.model.replace(/-\d{4}-\d{2}-\d{2}$/, ""));
   if (reasoning || reasoningModel)
     fail(
       "temperature is not supported with the selected reasoning mode/model; omit it",

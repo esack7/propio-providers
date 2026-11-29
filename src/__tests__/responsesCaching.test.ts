@@ -1,6 +1,7 @@
 import { createProvider } from "../factory.js";
 import { OpenRouterTestFixture } from "./openrouterTestHelpers.js";
-import type { ChatRequest } from "../types.js";
+import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
+import { OpenAiSubscriptionProvider } from "../providers/openaiSubscription.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -270,4 +271,98 @@ test.each([
     } as ChatRequest),
   ).rejects.toThrow();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  "gpt-5",
+  "gpt-5-2025-08-07",
+  "gpt-5-mini",
+  "gpt-5-nano",
+  "gpt-5-pro",
+  "gpt-5-codex",
+  "o1-pro",
+  "o3",
+  "o3-pro",
+  "o3-pro-2025-06-10",
+  "o3-deep-research",
+  "o4-mini-deep-research",
+])("%s rejects temperature before submission", async (model) => {
+  const fetchMock = jest.fn();
+  globalThis.fetch = fetchMock;
+  await expect(
+    drain("openai", {
+      model,
+      messages: [{ role: "user", content: "Hi" }],
+      providerOptions: { provider: "openai", temperature: 0.5 },
+    }),
+  ).rejects.toThrow("temperature is not supported");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("plan retry retains the selected account without API-key fallback", async () => {
+  const previousApiKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "api-billing-sentinel";
+  try {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(new Response("rate limit", { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          'data: {"type":"response.completed","response":{"status":"completed","output":[]}}\n\n',
+        ),
+      );
+    globalThis.fetch = fetchMock;
+    const getAccessToken = jest
+      .fn()
+      .mockResolvedValue("selected-account-token");
+    const instance = new OpenAiSubscriptionProvider({
+      model: "gpt-5.5",
+      contextWindowTokens: 128000,
+      getAccessToken,
+      retryConfig: { maxRetries: 1, consecutive529Limit: 2, baseDelayMs: 0 },
+    });
+    for await (const _ of instance.streamChat({
+      model: "gpt-5.5",
+      messages: [{ role: "system", content: "Stable" }],
+    })) {
+      /* drain */
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getAccessToken).toHaveBeenCalledTimes(2);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe("https://api.openai.com/v1/responses");
+      expect(init.headers.Authorization).toBe("Bearer selected-account-token");
+      expect(JSON.stringify(init)).not.toContain("api-billing-sentinel");
+    }
+  } finally {
+    if (previousApiKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousApiKey;
+  }
+});
+
+test("API cache rejection preserves credentials and does not retry", async () => {
+  const fetchMock = jest.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        error: {
+          message: "Cache retention rejected",
+          param: "prompt_cache_retention",
+        },
+      }),
+      { status: 400 },
+    ),
+  );
+  globalThis.fetch = fetchMock;
+  await expect(
+    drain("openai", {
+      model: "gpt-5.5",
+      messages: [{ role: "system", content: "Stable" }],
+      providerOptions: { provider: "openai", promptCacheRetention: "24h" },
+    }),
+  ).rejects.toBeInstanceOf(ProviderInvalidRequestError);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("https://api.openai.com/v1/responses");
+  expect(init.headers.Authorization).toBe("Bearer fixture");
+  expect(JSON.parse(init.body).prompt_cache_retention).toBe("24h");
 });
