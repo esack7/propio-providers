@@ -533,6 +533,7 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
       mapMessage: (msg) => this.chatMessageToOpenAIMessage(msg),
       mapTool: (tool) => this.chatToolToOpenAITool(tool),
       extra: (body) => {
+        body.stream_options = { include_usage: true };
         const google: Record<string, unknown> = {};
         if (
           request.providerOptions?.provider === "gemini" &&

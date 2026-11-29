@@ -274,9 +274,17 @@ test("endpoint limitations preserve unknown rather than accepting a reported zer
   row.receipt.secondUsage = row.receipt.sessionUsage = {
     metricCompleteness: { cacheReadInputTokens: "unavailable" },
   };
-  row.sessionUsageDelta = { sessionId: "s", before: 0 };
+  row.sessionUsageDelta = {
+    sessionId: "s",
+    before: 0,
+    after: null,
+    read: null,
+  };
   row.receipt.usageLines = ["cacheReadInputTokens: unknown (unavailable)"];
   expect(validate("live", rows).status).toBe(0);
+  delete row.sessionUsageDelta.after;
+  rejected("live", rows, /explicit fresh-session usage delta required/);
+  row.sessionUsageDelta.after = null;
   row.receipt.attempts[1].usage = { cacheReadInputTokens: 0 };
   rejected("live", rows, /unknown usage/);
   delete row.receipt.attempts[1].usage;
@@ -341,5 +349,20 @@ test("accepts the sanitized runReport live configuration shape", () => {
   );
   pairs[1].baseline.configuration = structuredClone(configuration);
   pairs[1].candidate.configuration = structuredClone(configuration);
+  expect(validate("eval", pairs).status).toBe(0);
+});
+
+test("eval auth and Bedrock region match the explicitly selected configuration", () => {
+  const pairs = JSON.parse(JSON.stringify(evalPairs()));
+  pairs[1].authMode = "chatgpt";
+  rejected("eval", pairs, /incorrect auth mode/);
+  pairs[1].authMode = "aws";
+  for (const report of [pairs[1].baseline, pairs[1].candidate]) {
+    report.configuration.effective.settings.providers[0].type = "bedrock";
+  }
+  rejected("eval", pairs, /explicit region required/);
+  for (const report of [pairs[1].baseline, pairs[1].candidate]) {
+    report.configuration.effective.settings.providers[0].region = "us-east-1";
+  }
   expect(validate("eval", pairs).status).toBe(0);
 });

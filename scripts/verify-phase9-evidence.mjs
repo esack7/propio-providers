@@ -60,7 +60,7 @@ export function validateLive(manifest, records) {
   requireEvidence(manifest.version === 1, "unsupported manifest version");
   requireEvidence(
     records.length === requiredModes.length,
-    "missing required adapter modes",
+    `missing required adapter modes: ${requiredModes.filter((mode) => !records.some((record) => record.mode === mode)).join(", ")}`,
   );
   const modes = records.map((r) => r.mode);
   requireEvidence(
@@ -181,8 +181,8 @@ function validateSessionDelta(delta, r, session, label) {
     [
       delta.sessionId === r.sessionId,
       delta.before === 0,
-      delta.after === session.n,
-      delta.read === session.n,
+      delta.after === (session.n ?? null),
+      delta.read === (session.n ?? null),
     ].every(Boolean),
     `${label}: explicit fresh-session usage delta required`,
   );
@@ -310,6 +310,7 @@ function validateEvalPair(manifest, pair) {
   pin(pair.providersCommit, manifest.providersCommit, "providers");
   validateEvalConfiguration(pair);
   validateEvalKind(pair);
+  if (pair.kind === "real-model") validateEvalAuth(pair);
   compareRates(pair);
 }
 function validateEvalConfiguration(pair) {
@@ -350,6 +351,18 @@ function validateEvalKind(pair) {
     ),
     message,
   );
+}
+function validateEvalAuth(pair) {
+  const provider = selectedProvider(
+    pair.candidate.configuration.effective.settings,
+  );
+  const mode =
+    provider.type === "openai"
+      ? provider.auth?.mode === "chatgpt"
+        ? "openai-plan"
+        : "openai-api"
+      : provider.type;
+  validateLiveAuth({ authMode: pair.authMode, region: provider.region }, mode);
 }
 function selectedLiveModel(settings) {
   if (!Array.isArray(settings?.providers)) return false;

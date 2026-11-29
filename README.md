@@ -500,3 +500,56 @@ The xAI Chat Completions path requests streamed counters with
 `stream_options: { include_usage: true }`, as required by the
 [xAI cost tracking guide](https://docs.x.ai/developers/cost-tracking).
 Actual counters and cache hits on this candidate still require a live retest.
+
+### Phase 9 evidence handoff
+
+The offline gates are `node scripts/verify-phase9-evidence.mjs live` and
+`node scripts/verify-phase9-evidence.mjs eval`. Both consume
+`evidence/phase9/manifest.json`; its empty reference lists intentionally fail.
+An operator must explicitly select accounts/models before collecting live
+receipts. A failed gate is pending acceptance, never evidence of verification.
+All matrix rows above remain experimental.
+
+Pin the exact providers producer commit, candidate agent commit, pre-change agent
+commit and earliest acceptable UTC observation in the manifest. Artifact references
+are `{ "path": "relative-file.json", "sha256": "<digest>" }`. Live artifacts
+must cover all nine provider types and separate OpenAI API/plan modes. Each wraps
+the integrated agent tool-turn receipt as `receipt`, with `kind: "real-model"`,
+`mode`, `providersCommit`, `model`, sanitized `configurationIdentity` (SHA-256),
+`authMode` (`api-key`, `chatgpt`, `aws`, or `none`) and Bedrock `region`.
+Use `counterVisibility: "observable"` for positive second-request reads. Endpoint
+limitations instead require `counterVisibility: "unavailable"`, an
+`endpointLimitation`, unknown counters and a pending receipt. These limitations
+must not be relabeled as cache hits.
+
+Record `sessionUsageDelta` with the receipt's `sessionId`, `before: 0` for its
+fresh session, and `after` and `read` equal to the measured session cache reads.
+For unavailable reads, explicitly use JSON `null` for both values. Include the
+same session's `/usage` lines and attempt measurements; the validator checks
+second-request and session totals independently. OpenRouter additionally needs
+observed upstream metadata on a second-request attempt.
+
+Eval artifacts contain separate `scripted` and `real-model` baseline/candidate
+pairs, matching fixture schedules and sanitized model configuration, plus commit
+pins and the selected live `authMode`. Bedrock configuration must include its
+region. Scripted 8/8 comparisons, including `scripted-baseline.json` and
+`scripted-cache-usage*.json`, cannot satisfy real-model outcomes. The candidate
+pack label 0.1.4 came from unbumped source; its exact producer commit is the
+identity. Published 0.7.0 compatibility passing is separate from live cache and
+real-model outcome acceptance.
+
+Live retention/model eligibility, Gemini resource behavior, OpenRouter upstream
+and breakpoint behavior, xAI regional affinity, Cloudflare model eligibility and
+Anthropic/Bedrock ID suffixes still need explicitly selected live configurations.
+The prefix-only probe cannot supply integrated agent receipts or outcome reports.
+
+Gemini streaming requests now send `stream_options: { include_usage: true }`
+through the provider request builder, following Google's
+[OpenAI compatibility documentation](https://aistudio.google.com/docs/openai).
+Wire fixtures cover this option on signed tool continuation and preserve omitted,
+zero and positive cache reads from usage-only compatibility chunks. Native Gemini
+usage coverage remains in place. An operator-reported diagnostic with an injected
+option on gemini-3.8-flash completed one lookup and two requests, reporting 9069
+cached input tokens on the second request and in session usage. That diagnostic
+is not production acceptance: the packed candidate still requires a live retest.
+All adapter rows remain experimental; missing live receipts still fail the gate.
