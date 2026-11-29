@@ -7,6 +7,16 @@ export interface Model {
   name: string;
   key: string;
   contextWindowTokens: number;
+  /** Caller-maintained evidence for this exact model on the configured transport. */
+  capabilities?: Partial<
+    Pick<
+      import("./interface.js").ModelCapabilities,
+      | "toolCalling"
+      | "parallelToolCalls"
+      | "exposedReasoning"
+      | "structuredOutput"
+    >
+  >;
 }
 
 /**

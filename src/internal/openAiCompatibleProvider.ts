@@ -6,7 +6,10 @@ import type {
   ChatStreamEvent,
   ChatTool,
 } from "../types.js";
-import { createProviderCapabilities } from "./capabilities.js";
+import {
+  createProviderCapabilities,
+  describeModelCapabilities,
+} from "./capabilities.js";
 import type { WithRetryOptions } from "./withRetry.js";
 import {
   ProviderError,
@@ -54,6 +57,7 @@ interface StandardOpenAiErrorOptions {
 export abstract class OpenAiCompatibleProvider implements LLMProvider {
   abstract readonly name: string;
   private capabilities?: ProviderCapabilities;
+  private capabilityModel = "";
 
   abstract streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent>;
   protected abstract translateError(
@@ -72,14 +76,24 @@ export abstract class OpenAiCompatibleProvider implements LLMProvider {
     return createOpenAIToolDefinition(tool);
   }
 
-  getCapabilities(): ProviderCapabilities {
+  getCapabilities(model?: string): ProviderCapabilities {
     if (!this.capabilities) {
       throw new ProviderError("Provider capabilities were not configured");
     }
-    return this.capabilities;
+    return {
+      ...this.capabilities,
+      features: describeModelCapabilities(
+        this.name,
+        model || this.capabilityModel,
+      ),
+    };
   }
 
-  protected configureCapabilities(contextWindowTokens: number): void {
+  protected configureCapabilities(
+    contextWindowTokens: number,
+    model = "",
+  ): void {
+    this.capabilityModel = model;
     this.capabilities = createProviderCapabilities(contextWindowTokens);
   }
 

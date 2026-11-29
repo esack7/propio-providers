@@ -3,7 +3,32 @@ import { ChatRequest, ChatStreamEvent } from "./types.js";
 /**
  * Provider capability information for the currently configured model.
  */
+export type CapabilitySupport = "supported" | "unsupported" | "unknown";
+
+export interface ModelCapabilities {
+  readonly model: string;
+  readonly transport: string;
+  readonly toolCalling: CapabilitySupport;
+  readonly parallelToolCalls: CapabilitySupport;
+  readonly exposedReasoning: CapabilitySupport;
+  readonly structuredOutput: CapabilitySupport;
+  readonly promptCaching: {
+    readonly support: CapabilitySupport;
+    readonly mechanisms: readonly string[];
+    readonly controls: readonly string[];
+    readonly readTokens: CapabilitySupport;
+    readonly writeTokens: CapabilitySupport;
+  };
+  readonly usage: CapabilitySupport;
+  readonly requestControls: {
+    readonly toolChoice: CapabilitySupport;
+    readonly outputTokenLimit: CapabilitySupport;
+  };
+}
+
 export interface ProviderCapabilities {
+  /** Missing/unknown features require ordinary prompts and no optional controls. */
+  readonly features?: ModelCapabilities;
   readonly contextWindowTokens: number;
   /** False means images must be rejected before submission. Undefined preserves legacy behavior. */
   readonly supportsImages?: boolean;
@@ -30,7 +55,7 @@ export interface LLMProvider {
    * Return capability info for the active model. Implementations may use
    * internal lookup tables; callers can override via per-model config.
    */
-  getCapabilities(): ProviderCapabilities;
+  getCapabilities(model?: string): ProviderCapabilities;
 
   /**
    * Streaming chat completion

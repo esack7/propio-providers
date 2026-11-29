@@ -1,3 +1,4 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   BedrockRuntimeClient,
   ConverseCommand,
@@ -51,6 +52,7 @@ export class BedrockProvider extends BaseProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "converse_stream");
     try {
       const input = this.createConverseStreamInput(request);
       const command = new ConverseStreamCommand(input);
@@ -169,8 +171,39 @@ export class BedrockProvider extends BaseProvider {
       modelId: request.model || this.model,
       messages: messages as any,
       system: systemMessage ? [{ text: systemMessage.content }] : undefined,
-      toolConfig: toolConfig as any,
+      toolConfig: this.requestToolConfig(request, toolConfig),
+      inferenceConfig: this.requestInferenceConfig(request),
     };
+  }
+
+  private requestToolConfig(
+    request: ChatRequest,
+    config: ConverseStreamCommand["input"]["toolConfig"],
+  ): ConverseStreamCommand["input"]["toolConfig"] {
+    if (!config) return undefined;
+    const choice = request.toolChoice;
+    if (choice === undefined) return config;
+    if (typeof choice === "object")
+      return { ...config, toolChoice: { tool: { name: choice.name } } };
+    return {
+      ...config,
+      toolChoice: choice === "required" ? { any: {} } : { auto: {} },
+    };
+  }
+
+  private requestInferenceConfig(
+    request: ChatRequest,
+  ): ConverseStreamCommand["input"]["inferenceConfig"] {
+    if (request.maxOutputTokens === undefined && !request.providerOptions)
+      return undefined;
+    const config: NonNullable<
+      ConverseStreamCommand["input"]["inferenceConfig"]
+    > = {};
+    if (request.maxOutputTokens !== undefined)
+      config.maxTokens = request.maxOutputTokens;
+    if (request.providerOptions?.provider === "bedrock")
+      config.temperature = request.providerOptions.temperature;
+    return config;
   }
 
   private getStreamFromResponse(

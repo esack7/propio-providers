@@ -2,7 +2,12 @@
 export { createProvider, extractModelFromConfig } from "./factory.js";
 
 // Core provider contract
-export type { LLMProvider, ProviderCapabilities } from "./interface.js";
+export type {
+  LLMProvider,
+  ProviderCapabilities,
+  ModelCapabilities,
+  CapabilitySupport,
+} from "./interface.js";
 
 // Wire types and error classes
 export {
@@ -20,6 +25,8 @@ export type {
   ChatToolCall,
   ChatTool,
   ChatRequest,
+  ToolChoice,
+  ProviderRequestOptions,
   ChatResponse,
   ChatChunk,
   ChatStreamEvent,

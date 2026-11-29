@@ -21,3 +21,58 @@ export function createProviderCapabilities(
     ),
   };
 }
+
+/** Transport evidence is separate from model eligibility; unknown models remain usable. */
+export function describeModelCapabilities(
+  provider: string,
+  model: string,
+): import("../interface.js").ModelCapabilities {
+  const transport = providerTransports[provider] ?? "chat_completions";
+  const known =
+    provider === "anthropic" && /^claude-(sonnet|opus|haiku)-4/.test(model);
+  return {
+    model,
+    transport,
+    toolCalling: known ? "supported" : "unknown",
+    parallelToolCalls: known ? "supported" : "unknown",
+    exposedReasoning: known ? "supported" : "unknown",
+    structuredOutput: "unknown",
+    promptCaching: {
+      support: "unknown",
+      mechanisms: [],
+      controls: [],
+      readTokens: provider === "ollama" ? "unsupported" : "unknown",
+      writeTokens: provider === "ollama" ? "unsupported" : "unknown",
+    },
+    usage: "supported",
+    requestControls: {
+      toolChoice:
+        provider === "ollama" || provider === "openai-chatgpt"
+          ? "unsupported"
+          : "supported",
+      outputTokenLimit:
+        provider === "openai-chatgpt" ? "unsupported" : "supported",
+    },
+  };
+}
+
+const providerTransports: Record<string, string> = {
+  anthropic: "messages",
+  bedrock: "converse_stream",
+  ollama: "ollama_chat",
+  "openai-chatgpt": "chatgpt_responses",
+  openai: "responses",
+  meta: "responses",
+  xai: "chat_completions_or_responses",
+};
+
+export function withModelCapabilities(
+  capabilities: ProviderCapabilities,
+  provider: string,
+  model: string,
+): ProviderCapabilities {
+  return {
+    ...capabilities,
+    features: describeModelCapabilities(provider, model),
+  };
+}

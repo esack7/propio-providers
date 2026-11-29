@@ -1,4 +1,8 @@
 import {
+  validateRequestOptions,
+  requestOptionFields,
+} from "../internal/requestOptions.js";
+import {
   ChatMessage,
   ChatRequest,
   ChatStreamEvent,
@@ -63,7 +67,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
     this.retryConfig = options.retryConfig;
     this.onDiagnosticEvent = options.onDiagnosticEvent;
     this.model = options.model;
-    this.configureCapabilities(options.contextWindowTokens);
+    this.configureCapabilities(options.contextWindowTokens, options.model);
     this.apiKey = apiKey;
   }
 
@@ -125,6 +129,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "chat_completions");
     try {
       if (request.requestReasoning) {
         yield* this.streamResponsesChat(request);
@@ -298,6 +303,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
     const body: Record<string, unknown> = {
       model: request.model || this.model,
       input: this.chatMessagesToResponsesInput(request.messages),
+      ...requestOptionFields(request, "responses"),
       stream: true,
     };
 

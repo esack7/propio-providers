@@ -1,6 +1,6 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import { Ollama, Message, Tool, ToolCall } from "ollama";
-import { LLMProvider, ProviderCapabilities } from "../interface.js";
-import { createProviderCapabilities } from "../internal/capabilities.js";
+import { BaseProvider } from "../internal/baseProvider.js";
 import {
   ChatMessage,
   ChatRequest,
@@ -87,13 +87,9 @@ const OLLAMA_ERROR_PATTERNS: readonly OllamaErrorPattern[] = [
 /**
  * Ollama implementation of LLMProvider
  */
-export class OllamaProvider implements LLMProvider {
+export class OllamaProvider extends BaseProvider {
   readonly name = "ollama";
   private ollama: Ollama;
-  private model: string;
-  private capabilities: ProviderCapabilities;
-  private retryConfig?: { maxRetries: number; consecutive529Limit: number };
-  private onDiagnosticEvent?: ProviderDiagnosticListener;
 
   constructor(options: {
     model: string;
@@ -102,6 +98,7 @@ export class OllamaProvider implements LLMProvider {
     retryConfig?: { maxRetries: number; consecutive529Limit: number };
     onDiagnosticEvent?: ProviderDiagnosticListener;
   }) {
+    super(options);
     const isSandbox = process.env.IS_SANDBOX === "true";
 
     // Priority: OLLAMA_HOST (no conversion) > options.host (with conversion) > default (mode-specific)
@@ -109,15 +106,6 @@ export class OllamaProvider implements LLMProvider {
       process.env.OLLAMA_HOST || this.resolveHost(options.host, isSandbox);
 
     this.ollama = new Ollama({ host });
-    this.model = options.model;
-    this.capabilities = createProviderCapabilities(options.contextWindowTokens);
-    this.retryConfig = options.retryConfig;
-    this.onDiagnosticEvent = options.onDiagnosticEvent;
-  }
-
-  // Public LLMProvider contract; callers receive providers through the factory interface.
-  getCapabilities(): ProviderCapabilities {
-    return this.capabilities;
   }
 
   /**
@@ -175,6 +163,13 @@ export class OllamaProvider implements LLMProvider {
       messages,
       stream: true as const,
       ...(tools && { tools }),
+      ...(request.maxOutputTokens !== undefined && {
+        options: { num_predict: request.maxOutputTokens },
+      }),
+      ...(request.providerOptions?.provider === "ollama" &&
+        request.providerOptions.keepAlive !== undefined && {
+          keep_alive: request.providerOptions.keepAlive,
+        }),
     };
     return await withRetry(
       () => this.ollama.chat(body),
@@ -253,6 +248,7 @@ export class OllamaProvider implements LLMProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "ollama_chat");
     try {
       if (request.signal?.aborted) {
         throw new ProviderError("Request cancelled");
