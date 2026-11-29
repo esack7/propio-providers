@@ -15,8 +15,11 @@ const rows = [
   ["cloudflare", "cf/moonshotai/kimi-k2.6", "chat_completions", "implicit"],
 ] as const;
 
-test.each(rows)("factory matrix: %s", (mode, model, transport, mechanism) => {
-  const config = {
+type MatrixRow = (typeof rows)[number];
+type AccessMode = MatrixRow[0];
+
+function matrixConfig(mode: AccessMode, model: string): ProviderConfig {
+  return {
     name: mode,
     type: mode === "openai-chatgpt" ? "openai" : mode,
     apiKey: mode === "openai-chatgpt" ? undefined : "fixture",
@@ -28,20 +31,10 @@ test.each(rows)("factory matrix: %s", (mode, model, transport, mechanism) => {
     defaultModel: model,
     models: [{ name: model, key: model, contextWindowTokens: 8192 }],
   } as ProviderConfig;
-  const provider = createProvider(
-    config,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    {
-      openAiCredentialSource: () => ({ getAccessToken: async () => "fixture" }),
-    },
-  );
-  const features = provider.getCapabilities().features!;
-  expect(features.model).toBe(model);
-  expect(features.transport).toBe(transport);
-  const controls: Record<string, string[]> = {
+}
+
+function expectedCaching(mode: AccessMode, mechanism: MatrixRow[3]) {
+  const controls: Record<AccessMode, string[]> = {
     anthropic: ["cacheCheckpoint"],
     bedrock: ["cacheCheckpoint"],
     ollama: [],
@@ -53,23 +46,39 @@ test.each(rows)("factory matrix: %s", (mode, model, transport, mechanism) => {
     xai: ["conversationId"],
     cloudflare: ["sessionAffinity"],
   };
-  expect(features.promptCaching).toEqual({
+  return {
     support:
       mode === "ollama" || mode === "openai-chatgpt" ? "unknown" : "supported",
-    mechanisms:
-      mode === "bedrock"
-        ? ["implicit", "checkpoint"]
-        : mode === "gemini"
-          ? ["implicit", "reference"]
-          : mechanism
-            ? [mechanism]
-            : [],
+    mechanisms: expectedMechanisms(mode, mechanism),
     controls: controls[mode],
     readTokens: mode === "ollama" ? "unknown" : "supported",
     writeTokens: ["anthropic", "bedrock", "openrouter"].includes(mode)
       ? "supported"
       : "unknown",
-  });
+  };
+}
+
+function expectedMechanisms(mode: AccessMode, mechanism: MatrixRow[3]) {
+  if (mode === "bedrock") return ["implicit", "checkpoint"];
+  if (mode === "gemini") return ["implicit", "reference"];
+  return mechanism ? [mechanism] : [];
+}
+
+test.each(rows)("factory matrix: %s", (mode, model, transport, mechanism) => {
+  const provider = createProvider(
+    matrixConfig(mode, model),
+    undefined,
+    undefined,
+    false,
+    undefined,
+    {
+      openAiCredentialSource: () => ({ getAccessToken: async () => "fixture" }),
+    },
+  );
+  const features = provider.getCapabilities().features!;
+  expect(features.model).toBe(model);
+  expect(features.transport).toBe(transport);
+  expect(features.promptCaching).toEqual(expectedCaching(mode, mechanism));
   expect(features.requestControls).toEqual({
     toolChoice: ["ollama", "openai-chatgpt"].includes(mode)
       ? "unsupported"
