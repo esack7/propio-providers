@@ -209,6 +209,10 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
     }
   }
 
+  protected additionalRequestHeaders(): Record<string, string> {
+    return {};
+  }
+
   protected createRequestBody(request: ChatRequest): Record<string, unknown> {
     const body: Record<string, unknown> = {
       model: request.model || this.model,
@@ -431,6 +435,7 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
+          ...this.additionalRequestHeaders(),
         },
         body: JSON.stringify(body),
         signal,

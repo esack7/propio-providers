@@ -393,7 +393,8 @@ describe("XaiProvider", () => {
     globalThis.fetch = jest.fn().mockResolvedValue({
       ok: true,
       body: createSseStream([
-        'data: {"id":"xai-response-1","model":"grok-4-1-fast-reasoning","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18,"completion_tokens_details":{"reasoning_tokens":4}}}\n\n',
+        'data: {"id":"xai-response-1","model":"grok-4-1-fast-reasoning","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+        'data: {"choices":[],"usage":{"prompt_tokens":11,"prompt_tokens_details":{"cached_tokens":8},"completion_tokens":7,"total_tokens":18,"completion_tokens_details":{"reasoning_tokens":4}}}\n\n',
         "data: [DONE]\n\n",
       ]),
     });
@@ -410,6 +411,10 @@ describe("XaiProvider", () => {
       // consume
     }
 
+    expect(JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)).toEqual(
+      expect.objectContaining({ stream_options: { include_usage: true } }),
+    );
+
     expect(traceEvents).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -422,6 +427,7 @@ describe("XaiProvider", () => {
           availability: "reported",
           usage: expect.objectContaining({
             inputTokens: 11,
+            cacheReadInputTokens: 8,
             outputTokens: 7,
             reasoningTokens: 4,
           }),

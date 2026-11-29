@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describeModelCapabilities } from "../internal/capabilities.js";
 import { validateRequestOptions } from "../internal/requestOptions.js";
 import type { ChatRequest } from "../types.js";
@@ -69,6 +70,12 @@ export class ChatGptPlanError extends ProviderError {
 
 /** Direct plan access. Authentication, storage and billing selection belong to the caller. */
 export class OpenAiSubscriptionProvider extends OpenAiResponsesProvider {
+  private readonly cacheSessionId = randomUUID();
+
+  protected additionalRequestHeaders(): Record<string, string> {
+    return { "session-id": this.cacheSessionId };
+  }
+
   constructor(options: OpenAiSubscriptionOptions) {
     if (typeof options.getAccessToken !== "function")
       throw new ProviderAuthenticationError(

@@ -124,6 +124,12 @@ it("retries generic rate-limit admission once with a fresh application token", a
     .mockResolvedValueOnce(sse([{ type: "response.completed" }]));
   await collect(new OpenAiSubscriptionProvider({ ...options, getAccessToken }));
   expect(getAccessToken).toHaveBeenCalledTimes(2);
+  const headers = (fetch as jest.Mock).mock.calls.map(
+    (call) => call[1].headers,
+  );
+  expect(headers[0]["session-id"]).toMatch(/^[a-f0-9-]{36}$/);
+  expect(headers[1]["session-id"]).toBe(headers[0]["session-id"]);
+
   expect(
     (fetch as jest.Mock).mock.calls.map(
       (call) => call[1].headers.Authorization,
@@ -382,5 +388,34 @@ it.each([0, -1, 1.5, Infinity, 2147483648])(
           idleTimeoutMs,
         }),
     ).toThrow("idleTimeoutMs");
+  },
+);
+
+it("keeps opaque subscription affinity stable across calls and isolated between instances", async () => {
+  globalThis.fetch = jest
+    .fn()
+    .mockImplementation(async () => sse([{ type: "response.completed" }]));
+  const first = subscription();
+  await collect(first);
+  await collect(first);
+  await collect(subscription());
+  const ids = (fetch as jest.Mock).mock.calls.map(
+    (call) => call[1].headers["session-id"],
+  );
+  expect(ids[0]).toMatch(/^[a-f0-9-]{36}$/);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+it.each([OpenAiProvider, MetaProvider])(
+  "omits subscription affinity for %p",
+  async (Provider) => {
+    globalThis.fetch = jest
+      .fn()
+      .mockImplementation(async () => sse([{ type: "response.completed" }]));
+    await collect(new Provider({ ...options, apiKey: "api-fixture" }));
+    expect((fetch as jest.Mock).mock.calls[0][1].headers).not.toHaveProperty(
+      "session-id",
+    );
   },
 );

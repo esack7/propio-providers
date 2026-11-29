@@ -143,6 +143,7 @@ export class XaiProvider extends OpenAiCompatibleProvider {
       }
 
       const body = this.createChatCompletionRequestBody(request);
+      body.stream_options = { include_usage: true };
       const { reader, endpointClass } = await this.postStreamReader(
         request,
         XAI_CHAT_COMPLETIONS_API_URLS,

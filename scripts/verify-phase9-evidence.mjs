@@ -162,7 +162,15 @@ function validateLiveUsage(record, r, label) {
   }
   validateCacheHit(record, r, second, session, label);
   validateAttemptReads(r, second, label);
+  validateSessionReads(r, session, label);
   validateUpstream(record, r);
+}
+function validateSessionReads(r, session, label) {
+  const reads = r.attempts.map((a) => a.usage?.cacheReadInputTokens);
+  requireEvidence(
+    reads.every(count) && reads.reduce((a, b) => a + b, 0) === session.n,
+    `${label}: session attempt totals disagree`,
+  );
 }
 function validateSessionDelta(delta, r, session, label) {
   requireEvidence(
@@ -197,6 +205,7 @@ function validateUnknownUsage(record, r, second, session, label) {
       second.completeness === "unavailable",
       session.completeness === "unavailable",
       r.status === "pending",
+      r.attempts.every((a) => a.usage?.cacheReadInputTokens === undefined),
     ].every(Boolean),
     `${label}: unknown usage must remain unknown and pending`,
   );
@@ -327,7 +336,8 @@ function validateConfigurationIdentity(baseline, candidate) {
   );
 }
 function validateEvalKind(pair) {
-  const provider = pair.candidate.configuration.effective?.settings?.provider;
+  const settings = pair.candidate.configuration.effective?.settings;
+  const provider = settings?.provider;
   const message =
     "eval: scripted evidence cannot satisfy real-model comparison";
   if (pair.kind === "scripted") {
@@ -335,15 +345,36 @@ function validateEvalKind(pair) {
     return;
   }
   requireEvidence(
-    [
-      provider,
-      provider !== "scripted",
-      pair.candidate.configuration.effective?.settings?.model,
-      pair.authMode,
-    ].every(Boolean),
+    [provider !== "scripted", selectedLiveModel(settings), pair.authMode].every(
+      Boolean,
+    ),
     message,
   );
 }
+function selectedLiveModel(settings) {
+  if (!Array.isArray(settings?.providers)) return false;
+  const provider = selectedProvider(settings);
+  if (!provider) return false;
+  return eligibleEvalProvider(provider);
+}
+function eligibleEvalProvider(provider) {
+  const type = provider.type === "openai" ? "openai-api" : provider.type;
+  if (!requiredModes.includes(type)) return false;
+  if (typeof provider.defaultModel !== "string") return false;
+  return hasConfiguredModel(provider);
+}
+function selectedProvider(settings) {
+  const selected = settings.providers.filter(
+    (provider) => provider.name === settings.default,
+  );
+  if (selected.length !== 1) return undefined;
+  return selected[0];
+}
+function hasConfiguredModel(provider) {
+  if (!Array.isArray(provider.models)) return false;
+  return provider.models.some((model) => model.key === provider.defaultModel);
+}
+
 function compareRates(pair) {
   const left = reportRates(pair.baseline);
   const right = reportRates(pair.candidate);

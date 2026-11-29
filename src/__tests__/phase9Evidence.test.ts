@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const commit = "a".repeat(40);
 const manifest = {
@@ -149,6 +150,13 @@ test.each([
     /totals disagree/,
   ],
   [
+    "session totals omit first request",
+    (r: ReturnType<typeof liveRecords>) => {
+      r[0].receipt.attempts[0].usage.cacheReadInputTokens = 5;
+    },
+    /session attempt totals disagree/,
+  ],
+  [
     "missing delta",
     (r: ReturnType<typeof liveRecords>) => {
       r[0].sessionUsageDelta.before = 1;
@@ -184,7 +192,23 @@ function evalPairs() {
         effective: {
           settings: {
             provider: kind === "scripted" ? "scripted" : "openai",
-            model: "selected-model",
+            default: "selected",
+            providers:
+              kind === "scripted"
+                ? []
+                : [
+                    {
+                      name: "selected",
+                      type: "anthropic",
+                      defaultModel: "claude-sonnet-5",
+                      models: [
+                        {
+                          key: "claude-sonnet-5",
+                          contextWindowTokens: 1000000,
+                        },
+                      ],
+                    },
+                  ],
           },
         },
       },
@@ -246,12 +270,16 @@ test("endpoint limitations preserve unknown rather than accepting a reported zer
   row.endpointLimitation =
     "Ollama exposes evaluation counts, no cache-read counter";
   row.receipt.status = "pending";
+  for (const attempt of row.receipt.attempts) delete attempt.usage;
   row.receipt.secondUsage = row.receipt.sessionUsage = {
     metricCompleteness: { cacheReadInputTokens: "unavailable" },
   };
   row.sessionUsageDelta = { sessionId: "s", before: 0 };
   row.receipt.usageLines = ["cacheReadInputTokens: unknown (unavailable)"];
   expect(validate("live", rows).status).toBe(0);
+  row.receipt.attempts[1].usage = { cacheReadInputTokens: 0 };
+  rejected("live", rows, /unknown usage/);
+  delete row.receipt.attempts[1].usage;
   row.receipt.secondUsage = {
     ...row.receipt.secondUsage,
     usage: { cacheReadInputTokens: 0 },
@@ -292,4 +320,26 @@ test("prefix probe selects checkpoints from capabilities without claiming tool-t
   );
   expect(result.stderr).toBe("");
   expect(result.status).toBe(0);
+});
+
+test("rejects unselected or unconfigured live report models", () => {
+  for (const field of ["default", "providers"]) {
+    const pairs = JSON.parse(JSON.stringify(evalPairs()));
+    delete pairs[1].candidate.configuration.effective.settings[field];
+    pairs[1].baseline = structuredClone(pairs[1].candidate);
+    rejected("eval", pairs, /cannot satisfy real-model/);
+  }
+});
+
+test("accepts the sanitized runReport live configuration shape", () => {
+  const pairs = JSON.parse(JSON.stringify(evalPairs()));
+  const configuration = JSON.parse(
+    readFileSync(
+      "src/__tests__/fixtures/phase9-live-configuration.json",
+      "utf8",
+    ),
+  );
+  pairs[1].baseline.configuration = structuredClone(configuration);
+  pairs[1].candidate.configuration = structuredClone(configuration);
+  expect(validate("eval", pairs).status).toBe(0);
 });

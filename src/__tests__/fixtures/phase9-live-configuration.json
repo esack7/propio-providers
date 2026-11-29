@@ -1,0 +1,26 @@
+{
+  "label": "phase9-anthropic",
+  "identity": "86860e0de26d52395b778ced788f661ca2cb2689a9c5fee6836268aa6c2099e7",
+  "effective": {
+    "settings": {
+      "default": "phase9-anthropic",
+      "providers": [
+        {
+          "name": "phase9-anthropic",
+          "type": "anthropic",
+          "defaultModel": "claude-sonnet-5",
+          "models": [
+            {
+              "key": "claude-sonnet-5",
+              "contextWindowTokens": 1000000
+            }
+          ]
+        }
+      ]
+    },
+    "permissions": "accept-edits",
+    "timeoutMs": 90000,
+    "traceCapture": "standard",
+    "safetyRules": "fixture-v1"
+  }
+}

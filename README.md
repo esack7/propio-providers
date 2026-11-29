@@ -221,7 +221,12 @@ fixture coverage is experimental and live acceptance remains pending.
 ChatGPT plan access has independent capabilities: optional cache controls remain
 unverified and are rejected. Stable developer instructions and completed-response
 cached-input counters are preserved. Cache misses and continuation retain the
-selected token source and transport; no API billing fallback is introduced.
+selected token source and transport; no API billing fallback is introduced. Subscription instances send a random opaque
+`session-id` header, stable across requests and retries and isolated between
+instances, following [Codex's Responses affinity handling](https://github.com/openai/codex/blob/main/codex-rs/core/src/client.rs).
+Keep each instance scoped to its selected account; create a new instance when
+switching accounts. The ID contains no account label or prompt content.
+This mapping has fixture coverage; production live acceptance remains pending.
 API and Meta fixtures cover configured credentials and endpoint across continuation.
 Reported cached input retains missing, zero, and positive values; cache writes
 remain unknown when no documented counter is returned. Cache counts overlap input
@@ -434,8 +439,12 @@ MIT
 
 `node scripts/verify-phase9-evidence.mjs live|eval [manifest.json]` reads only
 sanitized evidence. The default is `evidence/phase9/manifest.json`. Its empty
-lists deliberately fail: operator-selected live accounts/models and real-model
-baseline/candidate reports are still pending. All matrix rows remain experimental.
+lists deliberately fail until complete, pinned evidence is supplied. Operator-selected
+runs on 2026-11-29 produced four cache hits (Anthropic, OpenAI API, Meta and
+OpenRouter) and a paired Anthropic real-model outcome comparison (8/8 in both
+versions, zero delta). These external records do not complete required coverage:
+Bedrock lacks a selected model/region; other paths retain failures, zero reads or
+unavailable measurements pending bounded retests. All matrix rows remain experimental.
 No account discovery or paid requests occur in this gate.
 
 Pin full 40-character `providersCommit`, `agentCommit`, and `baselineAgentCommit`
@@ -463,7 +472,10 @@ unavailable, omit both counts and include `endpointLimitation`; the receipt
 must retain unavailable completeness and pending status. This is evidence of
 unknown usage, not a verified cache hit. Observable paths require a complete,
 positive second-request read, matching attempt totals and session measurements,
-and the same session's `/usage` output. OpenRouter also requires the observed
+and the same session's `/usage` output. Fresh-session totals must equal reads
+across all attempts, including first requests and retries. Unavailable counters
+must also be absent from individual attempts; a reported zero is not unknown.
+OpenRouter also requires the observed
 second-request upstream. Misses, failed runs, and missing evidence fail the gate;
 retain unsuccessful receipts separately for diagnosis. The provider prefix-only
 probe cannot satisfy this gate. Checkpoint selection has an offline regression
@@ -479,5 +491,12 @@ fixture versions and effective configuration identity, then derives pass rates
 from scheduled trials. Missing trials stay in the denominator. Per-task and
 overall regressions fail; scripted trials must all pass. The existing spec
 `scripted-baseline.json` and `scripted-cache-usage*.json` establish an **8/8
-scripted comparison only** and cannot replace the pending real-model pair.
+scripted comparison only** and cannot replace a real-model pair. Real reports
+select the provider by `settings.default` in `settings.providers[]`; its
+`defaultModel` must be present in that provider's model list.
 No live receipts are shipped with this implementation.
+
+The xAI Chat Completions path requests streamed counters with
+`stream_options: { include_usage: true }`, as required by the
+[xAI cost tracking guide](https://docs.x.ai/developers/cost-tracking).
+Actual counters and cache hits on this candidate still require a live retest.
