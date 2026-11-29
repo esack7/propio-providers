@@ -80,6 +80,11 @@ export type ProviderRequestOptions =
   | { readonly provider: "cloudflare"; readonly temperature?: number };
 
 export interface ChatRequest {
+  /** Stable prefix ends at this zero-based system-message index. Native adapters only. */
+  cacheCheckpoint?: {
+    readonly systemMessageIndex: number;
+    readonly ttl?: "5m" | "1h";
+  };
   toolChoice?: ToolChoice;
   maxOutputTokens?: number;
   providerOptions?: ProviderRequestOptions;

@@ -89,7 +89,11 @@ export class AnthropicProvider extends BaseProvider {
   // streamChat is called through LLMProvider/factory references, which Fallow cannot trace here.
   // fallow-ignore-next-line complexity
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
-    validateRequestOptions(request, this.name, "messages");
+    validateRequestOptions(
+      { ...request, model: request.model || this.model },
+      this.name,
+      "messages",
+    );
     try {
       const model = request.model || this.model;
       // Concatenate multiple system messages rather than silently dropping all but the first.
@@ -130,7 +134,22 @@ export class AnthropicProvider extends BaseProvider {
         model,
         max_tokens: reasoningRequest.maxTokens,
         ...requestOptionFields(request, "messages"),
-        system: systemContent,
+        system: request.cacheCheckpoint
+          ? systemMessages.map((message, index) => ({
+              type: "text" as const,
+              text: message.content,
+              ...(index === request.cacheCheckpoint!.systemMessageIndex
+                ? {
+                    cache_control: {
+                      type: "ephemeral" as const,
+                      ...(request.cacheCheckpoint!.ttl
+                        ? { ttl: request.cacheCheckpoint!.ttl }
+                        : {}),
+                    },
+                  }
+                : {}),
+            }))
+          : systemContent,
         messages: messages as Anthropic.MessageParam[],
         tools: anthropicTools as Anthropic.Tool[] | undefined,
         ...(reasoningRequest.thinking
