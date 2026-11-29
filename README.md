@@ -234,7 +234,9 @@ Gemini's OpenAI-compatible chat route accepts
 `{ provider: "gemini", cachedContent: "cachedContents/resource" }` for recognized
 Gemini 2.5/3 models. The caller owns the resource, its model match, expiration,
 creation and deletion. Referenced resources own system instructions and tool
-definitions: omit those from the request to prevent duplication. User messages
+definitions: omit those from the request to prevent duplication. This includes
+runtime-context system messages after a stable boundary; callers using a cache
+reference must supply volatile context in user messages. User messages
 and signed tool history remain on the ordinary compatibility path. Expired or
 model-mismatched resources surface the upstream error; no uncached replay is
 introduced.
@@ -243,7 +245,8 @@ OpenRouter accepts `{ provider: "openrouter", sessionId: "opaque-session" }`
 for sticky routing. Configured routing constraints and `fallbackModels` remain
 on the request. Capability resolution includes the requested model and deduplicated configured fallback candidates, intersecting cache support across candidates. Explicit checkpoints
 require every candidate to use the same documented mechanism: Claude routes send
-block-level `cache_control`. OpenAI Chat Completions breakpoint and mode spelling
+block-level `cache_control` for documented OpenRouter IDs such as
+`anthropic/claude-sonnet-4.5` and `anthropic/claude-sonnet-4.6`. OpenAI Chat Completions breakpoint and mode spelling
 through OpenRouter remains unverified, so OpenAI routes reject checkpoints and
 checkpoint TTLs before I/O; omit the checkpoint on those routes. Claude routes
 require explicit checkpoints and do not advertise automatic reuse. Unknown

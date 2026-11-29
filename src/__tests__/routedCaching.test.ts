@@ -11,6 +11,7 @@ function fixture(
   type: "gemini" | "openrouter" | "xai" | "cloudflare",
   model: string,
   fallbackModels?: string[],
+  provider?: { order: string[]; allowFallbacks: boolean },
 ) {
   return createProvider({
     name: type,
@@ -20,6 +21,7 @@ function fixture(
     defaultModel: model,
     models: [{ key: model, name: model, contextWindowTokens: 128000 }],
     ...(fallbackModels ? { fallbackModels } : {}),
+    ...(provider ? { provider } : {}),
   });
 }
 async function drain(
@@ -115,7 +117,7 @@ test("Gemini cache reference owns instructions and tools", async () => {
 test("OpenRouter validates actual fallback route before submitting checkpoints", async () => {
   const mock = transport();
   const request: ChatRequest = {
-    model: "anthropic/claude-sonnet-4-6",
+    model: "anthropic/claude-sonnet-4.6",
     messages: [
       { role: "system", content: "stable" },
       { role: "user", content: "hi" },
@@ -133,7 +135,13 @@ test("OpenRouter validates actual fallback route before submitting checkpoints",
       model: "unknown/model",
     }),
   ).rejects.toThrow("checkpoint");
-  await drain(fixture("openrouter", request.model, [request.model]), request);
+  await drain(
+    fixture("openrouter", request.model, [request.model], {
+      order: ["anthropic"],
+      allowFallbacks: false,
+    }),
+    request,
+  );
   expect(mock).toHaveBeenCalledTimes(1);
   expect(mock.mock.calls[0][0]).toBe(
     "https://openrouter.ai/api/v1/chat/completions",
@@ -143,6 +151,7 @@ test("OpenRouter validates actual fallback route before submitting checkpoints",
     model: request.model,
     models: [request.model],
     session_id: "opaque",
+    provider: { order: ["anthropic"], allow_fallbacks: false },
     messages: [
       {
         role: "system",
@@ -163,10 +172,11 @@ test.each([undefined, "1h"] as const)(
   "OpenRouter mixed checkpoint mechanisms reject ttl=%s before I/O",
   async (ttl) => {
     const mock = transport();
-    const model = "anthropic/claude-sonnet-4-6";
+    const model = "anthropic/claude-sonnet-4.6";
     const provider = fixture("openrouter", model, ["openai/gpt-5.6"]);
     const caching = provider.getCapabilities().features!.promptCaching;
-    expect(caching.mechanisms).not.toContain("checkpoint");
+    expect(caching.support).toBe("unknown");
+    expect(caching.mechanisms).toEqual([]);
     expect(caching.controls).not.toContain("cacheCheckpoint");
     await expect(
       drain(provider, {
@@ -184,7 +194,7 @@ test.each(["gemini", "openrouter", "xai", "cloudflare"] as const)(
   async (type) => {
     const model = {
       gemini: "gemini-2.5-flash",
-      openrouter: "anthropic/claude-sonnet-4-6",
+      openrouter: "anthropic/claude-sonnet-4.6",
       xai: "grok-4",
       cloudflare: "cf/meta/llama-3.3-70b-instruct-fp8-fast",
     }[type];
@@ -227,8 +237,8 @@ test.each(["gemini", "openrouter", "xai", "cloudflare"] as const)(
 );
 
 test("OpenRouter capabilities intersect configured fallback routes", () => {
-  const provider = fixture("openrouter", "anthropic/claude-sonnet-4-6", [
-    "anthropic/claude-sonnet-4-6",
+  const provider = fixture("openrouter", "anthropic/claude-sonnet-4.6", [
+    "anthropic/claude-sonnet-4.6",
     "unknown/model",
   ]);
   expect(provider.getCapabilities().features?.promptCaching).toMatchObject({
@@ -316,7 +326,12 @@ test.each([undefined, 0, 20])(
 
 test.each([
   [
-    "anthropic/claude-sonnet-4-6",
+    "anthropic/claude-sonnet-4.5",
+    "1h",
+    { cache_control: { type: "ephemeral", ttl: "1h" } },
+  ],
+  [
+    "anthropic/claude-sonnet-4.6",
     "1h",
     { cache_control: { type: "ephemeral", ttl: "1h" } },
   ],
@@ -464,8 +479,8 @@ test.each([undefined, 0, 20])(
 );
 
 test("OpenRouter capability queries retain the caller-selected model among route candidates", () => {
-  const provider = fixture("openrouter", "anthropic/claude-sonnet-4-6", [
-    "anthropic/claude-sonnet-4-6",
+  const provider = fixture("openrouter", "anthropic/claude-sonnet-4.6", [
+    "anthropic/claude-sonnet-4.6",
   ]);
   expect(
     provider.getCapabilities("unknown/model").features?.promptCaching,
@@ -493,7 +508,7 @@ test("Gemini rejects a cache reference on an undocumented model before I/O", asy
 
 test("OpenRouter Claude requires explicit caching and OpenAI checkpoints stay unverified", async () => {
   expect(
-    fixture("openrouter", "anthropic/claude-sonnet-4-6").getCapabilities()
+    fixture("openrouter", "anthropic/claude-sonnet-4.6").getCapabilities()
       .features?.promptCaching,
   ).toMatchObject({
     support: "supported",
@@ -557,4 +572,33 @@ test("OpenRouter reports upstream changes for an unchanged model", async () => {
     [model, "upstream-a"],
     [model, "upstream-b"],
   ]);
+});
+
+test("OpenRouter rejects undocumented dotted Claude checkpoint models before I/O", async () => {
+  const mock = transport();
+  const model = "anthropic/claude-sonnet-4.99";
+  const provider = fixture("openrouter", model);
+  expect(provider.getCapabilities().features?.promptCaching).toMatchObject({
+    support: "unknown",
+    mechanisms: [],
+  });
+  await expect(
+    drain(provider, {
+      model,
+      messages: [{ role: "system", content: "stable" }],
+      cacheCheckpoint: { systemMessageIndex: 0 },
+    }),
+  ).rejects.toThrow("checkpoint");
+  expect(mock).not.toHaveBeenCalled();
+});
+
+test("Cloudflare undocumented models retain unknown cache eligibility", () => {
+  expect(
+    fixture("cloudflare", "cf/unknown/model").getCapabilities().features
+      ?.promptCaching,
+  ).toMatchObject({
+    support: "unknown",
+    mechanisms: [],
+    controls: ["sessionAffinity"],
+  });
 });

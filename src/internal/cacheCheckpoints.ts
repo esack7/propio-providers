@@ -8,7 +8,10 @@ export function checkpointSupport(
 ): "claude" | "nova" | "responses" | undefined {
   if (provider === "openrouter") {
     if (model.startsWith("anthropic/"))
-      return checkpointSupport("anthropic", model.slice(10));
+      return checkpointSupport(
+        "anthropic",
+        model.slice(10).replace(/-4\.([56])$/, "-4-$1"),
+      );
   }
   if (responsesCacheSupport(provider, model).explicit) return "responses";
   if (

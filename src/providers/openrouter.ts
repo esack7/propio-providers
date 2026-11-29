@@ -163,21 +163,23 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       (key) => super.getCapabilities(key).features!.promptCaching,
     );
     const first = caches[0]!;
+    const mechanisms = first.mechanisms.filter(
+      (value) =>
+        (value !== "checkpoint" || this.supportsRouteCheckpoint(models)) &&
+        caches.every((cache) => cache.mechanisms.includes(value)),
+    );
     return {
       ...result,
       features: {
         ...result.features,
         promptCaching: {
           ...first,
-          support: caches.every((cache) => cache.support === "supported")
-            ? "supported"
-            : "unknown",
-          mechanisms: first.mechanisms.filter(
-            (value) =>
-              (value !== "checkpoint" ||
-                this.supportsRouteCheckpoint(models)) &&
-              caches.every((cache) => cache.mechanisms.includes(value)),
-          ),
+          support:
+            mechanisms.length > 0 &&
+            caches.every((cache) => cache.support === "supported")
+              ? "supported"
+              : "unknown",
+          mechanisms,
           controls: first.controls.filter(
             (value) =>
               (value !== "cacheCheckpoint" ||
