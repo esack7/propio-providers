@@ -1,5 +1,5 @@
 import { checkpointSupport } from "./cacheCheckpoints.js";
-import type { ProviderCapabilities } from "../interface.js";
+import type { ModelCapabilities, ProviderCapabilities } from "../interface.js";
 
 export function validateContextWindowTokens(
   value: unknown,
@@ -39,35 +39,45 @@ export function describeModelCapabilities(
     parallelToolCalls: known ? "supported" : "unknown",
     exposedReasoning: known ? "supported" : "unknown",
     structuredOutput: "unknown",
-    promptCaching: {
-      support: checkpoint ? "supported" : "unknown",
-      mechanisms:
-        checkpoint === "nova"
-          ? ["implicit", "checkpoint"]
-          : checkpoint
-            ? ["checkpoint"]
-            : [],
-      controls: checkpoint ? ["cacheCheckpoint"] : [],
-      readTokens: checkpoint
-        ? "supported"
-        : provider === "ollama"
-          ? "unsupported"
-          : "unknown",
-      writeTokens: checkpoint
-        ? "supported"
-        : provider === "ollama"
-          ? "unsupported"
-          : "unknown",
-    },
+    promptCaching: describePromptCaching(provider, checkpoint),
     usage: "supported",
-    requestControls: {
-      toolChoice:
-        provider === "ollama" || provider === "openai-chatgpt"
-          ? "unsupported"
-          : "supported",
-      outputTokenLimit:
-        provider === "openai-chatgpt" ? "unsupported" : "supported",
-    },
+    requestControls: describeRequestControls(provider),
+  };
+}
+
+function describePromptCaching(
+  provider: string,
+  checkpoint: ReturnType<typeof checkpointSupport>,
+): ModelCapabilities["promptCaching"] {
+  const counters = checkpoint
+    ? "supported"
+    : provider === "ollama"
+      ? "unsupported"
+      : "unknown";
+  return {
+    support: checkpoint ? "supported" : "unknown",
+    mechanisms:
+      checkpoint === "nova"
+        ? ["implicit", "checkpoint"]
+        : checkpoint
+          ? ["checkpoint"]
+          : [],
+    controls: checkpoint ? ["cacheCheckpoint"] : [],
+    readTokens: counters,
+    writeTokens: counters,
+  };
+}
+
+function describeRequestControls(
+  provider: string,
+): ModelCapabilities["requestControls"] {
+  return {
+    toolChoice:
+      provider === "ollama" || provider === "openai-chatgpt"
+        ? "unsupported"
+        : "supported",
+    outputTokenLimit:
+      provider === "openai-chatgpt" ? "unsupported" : "supported",
   };
 }
 
