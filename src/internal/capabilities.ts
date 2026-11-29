@@ -151,11 +151,7 @@ function describeRoutedCaching(
   const eligible = routedCacheEligible(provider, model);
   return {
     support: eligible || checkpoint ? "supported" : "unknown",
-    mechanisms: [
-      ...(eligible ? ["implicit"] : []),
-      ...(provider === "gemini" && eligible ? ["reference"] : []),
-      ...(checkpoint ? ["checkpoint"] : []),
-    ],
+    mechanisms: routedCacheMechanisms(provider, eligible, checkpoint),
     controls: [
       ...controls[provider]!.filter(
         (field) => field !== "cachedContent" || eligible,
@@ -165,6 +161,18 @@ function describeRoutedCaching(
     readTokens: "supported",
     writeTokens: provider === "openrouter" ? "supported" : "unknown",
   };
+}
+
+function routedCacheMechanisms(
+  provider: string,
+  eligible: boolean,
+  checkpoint: ReturnType<typeof checkpointSupport>,
+): ModelCapabilities["promptCaching"]["mechanisms"] {
+  return [
+    ...(eligible ? ["implicit"] : []),
+    ...(provider === "gemini" && eligible ? ["reference"] : []),
+    ...(checkpoint ? ["checkpoint"] : []),
+  ];
 }
 
 function routedCacheEligible(provider: string, model: string): boolean {
