@@ -2,10 +2,13 @@
 import { readFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { pathToFileURL } from "node:url";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 async function main() {
   // This artifact exists after build; source-only quality checks must not resolve it.
-  const providerModuleUrl = new URL("../dist/index.js", import.meta.url);
+  const providerModuleUrl = pathToFileURL(
+    resolve(dirname(fileURLToPath(import.meta.url)), "../dist/index.js"),
+  );
   const { createProvider, withProviderTracing } = await import(
     providerModuleUrl.href
   );
