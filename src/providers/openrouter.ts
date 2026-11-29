@@ -201,12 +201,17 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     );
     // An upstream order is a preference unless fallbacks are disabled. Only
     // refine model evidence when routing is pinned to its native upstream.
-    const pinned =
+    const pinnedOrder =
       this.providerRouting?.allowFallbacks === false &&
-      this.providerRouting.order?.length === 1
-        ? this.providerRouting.order[0]?.toLowerCase()
+      this.providerRouting.order?.length
+        ? this.providerRouting.order
         : undefined;
-    return pinned && models.some((key) => key.split("/")[0] !== pinned)
+    const nonNative = pinnedOrder?.some((upstream) =>
+      models.some(
+        (key) => key.split("/")[0]?.toLowerCase() !== upstream.toLowerCase(),
+      ),
+    );
+    return nonNative
       ? modelCaches.map((cache) => ({
           ...cache,
           support: "unknown" as const,

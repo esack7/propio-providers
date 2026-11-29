@@ -603,29 +603,36 @@ test("Cloudflare undocumented models retain unknown cache eligibility", () => {
   });
 });
 
-test("OpenRouter pinned non-native upstream keeps cache eligibility unknown", async () => {
-  const mock = transport();
-  const model = "anthropic/claude-sonnet-4.6";
-  const provider = fixture("openrouter", model, undefined, {
-    order: ["bedrock"],
-    allowFallbacks: false,
-  });
-  expect(provider.getCapabilities().features?.promptCaching).toEqual({
-    support: "unknown",
-    mechanisms: [],
-    controls: ["sessionId"],
-    readTokens: "supported",
-    writeTokens: "supported",
-  });
-  await expect(
-    drain(provider, {
-      model,
-      messages: [{ role: "system", content: "stable" }],
-      cacheCheckpoint: { systemMessageIndex: 0 },
-    }),
-  ).rejects.toThrow("checkpoint");
-  expect(mock).not.toHaveBeenCalled();
-});
+test.each([
+  ["bedrock"],
+  ["amazon-bedrock", "google-vertex"],
+  ["anthropic", "amazon-bedrock"],
+])(
+  "OpenRouter pinned non-native order %j keeps cache eligibility unknown",
+  async (...order) => {
+    const mock = transport();
+    const model = "anthropic/claude-sonnet-4.6";
+    const provider = fixture("openrouter", model, undefined, {
+      order,
+      allowFallbacks: false,
+    });
+    expect(provider.getCapabilities().features?.promptCaching).toEqual({
+      support: "unknown",
+      mechanisms: [],
+      controls: ["sessionId"],
+      readTokens: "supported",
+      writeTokens: "supported",
+    });
+    await expect(
+      drain(provider, {
+        model,
+        messages: [{ role: "system", content: "stable" }],
+        cacheCheckpoint: { systemMessageIndex: 0 },
+      }),
+    ).rejects.toThrow("checkpoint");
+    expect(mock).not.toHaveBeenCalled();
+  },
+);
 
 test.each([false, true])(
   "OpenRouter omits empty systems with checkpoint=%s",
