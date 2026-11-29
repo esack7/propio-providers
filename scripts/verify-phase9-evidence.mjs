@@ -320,7 +320,8 @@ function validateConfigurationIdentity(baseline, candidate) {
     [
       /^[a-f0-9]{64}$/.test(baseline.identity ?? ""),
       baseline.identity === candidate.identity,
-      JSON.stringify(baseline.effective) === JSON.stringify(candidate.effective),
+      JSON.stringify(baseline.effective) ===
+        JSON.stringify(candidate.effective),
     ].every(Boolean),
     "eval: configuration mismatch",
   );
