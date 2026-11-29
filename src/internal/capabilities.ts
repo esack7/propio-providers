@@ -148,18 +148,7 @@ function describeRoutedCaching(
     cloudflare: ["sessionAffinity"],
   };
   if (!controls[provider]) return undefined;
-  const eligible =
-    provider === "gemini"
-      ? /^gemini-(?:2\.5|3)[.-]/.test(model)
-      : provider === "xai"
-        ? /^grok-/.test(model)
-        : provider === "openrouter"
-          ? Boolean(checkpoint) ||
-            (model.startsWith("openai/") &&
-              responsesCacheSupport("openai", model.slice(7)).automatic)
-          : /^(?:@cf|cf)\/(?:meta\/llama-3\.3-70b-instruct-fp8-fast|moonshotai\/kimi-k2\.6)$/.test(
-              model,
-            );
+  const eligible = routedCacheEligible(provider, model, checkpoint);
   return {
     support: eligible ? "supported" : "unknown",
     mechanisms: [
@@ -176,4 +165,32 @@ function describeRoutedCaching(
     readTokens: "supported",
     writeTokens: provider === "openrouter" ? "supported" : "unknown",
   };
+}
+
+function routedCacheEligible(
+  provider: string,
+  model: string,
+  checkpoint: ReturnType<typeof checkpointSupport>,
+): boolean {
+  switch (provider) {
+    case "gemini":
+      return /^gemini-(?:2\.5|3)[.-]/.test(model);
+    case "xai":
+      return /^grok-/.test(model);
+    case "openrouter":
+      return Boolean(checkpoint) || routedOpenAiCacheEligible(model);
+    case "cloudflare":
+      return /^(?:@cf|cf)\/(?:meta\/llama-3\.3-70b-instruct-fp8-fast|moonshotai\/kimi-k2\.6)$/.test(
+        model,
+      );
+    default:
+      return false;
+  }
+}
+
+function routedOpenAiCacheEligible(model: string): boolean {
+  return (
+    model.startsWith("openai/") &&
+    responsesCacheSupport("openai", model.slice(7)).automatic
+  );
 }

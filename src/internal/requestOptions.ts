@@ -255,18 +255,25 @@ function validateRoutedOptions(
       fail(
         `${field} must be a nonempty opaque identifier of at most 256 characters`,
       );
-    if (field === "cachedContent") {
-      if (!/^cachedContents\/[A-Za-z0-9_-]+$/.test(value as string))
-        fail("cachedContent must be a cachedContents/resource reference");
-      if (
-        request.messages.some((message) => message.role === "system") ||
-        request.tools?.length
-      )
-        fail(
-          "cachedContent owns system instructions and tools; omit system messages and tools supplied by the resource",
-        );
-      if (!/^gemini-(?:2\.5|3)[.-]/.test(request.model))
-        fail("cachedContent requires a documented Gemini caching model");
-    }
+    if (field === "cachedContent")
+      validateCachedContent(request, value as string, fail);
   }
+}
+
+function validateCachedContent(
+  request: ChatRequest,
+  value: string,
+  fail: (message: string) => never,
+): void {
+  if (!/^cachedContents\/[A-Za-z0-9_-]+$/.test(value))
+    fail("cachedContent must be a cachedContents/resource reference");
+  if (
+    request.messages.some((message) => message.role === "system") ||
+    request.tools?.length
+  )
+    fail(
+      "cachedContent owns system instructions and tools; omit system messages and tools supplied by the resource",
+    );
+  if (!/^gemini-(?:2\.5|3)[.-]/.test(request.model))
+    fail("cachedContent requires a documented Gemini caching model");
 }
