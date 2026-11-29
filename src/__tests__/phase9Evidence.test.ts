@@ -238,7 +238,18 @@ test("endpoint limitations preserve unknown rather than accepting a reported zer
   row.sessionUsageDelta = { sessionId: "s", before: 0 };
   row.receipt.usageLines = ["cacheReadInputTokens: unknown (unavailable)"];
   expect(validate("live", rows).status).toBe(0);
-  row.receipt.secondUsage.usage = { cacheReadInputTokens: 0 };
+  row.receipt.secondUsage = {
+    ...row.receipt.secondUsage,
+    usage: { cacheReadInputTokens: 0 },
+  };
+  rejected("live", rows, /unknown usage/);
+  row.receipt.secondUsage = structuredClone(row.receipt.sessionUsage);
+  row.receipt.sessionUsage = {
+    ...row.receipt.sessionUsage,
+    usage: { cacheReadInputTokens: 0 },
+  };
+  row.sessionUsageDelta = { sessionId: "s", before: 0, after: 0, read: 0 };
+  row.receipt.usageLines = ["cacheReadInputTokens: 0 (unavailable)"];
   rejected("live", rows, /unknown usage/);
 });
 test("prefix probe selects checkpoints from capabilities without claiming tool-turn acceptance", () => {
