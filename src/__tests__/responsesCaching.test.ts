@@ -196,13 +196,11 @@ test.each(["openai", "meta", "plan"] as const)(
 test.each(["gpt-5.5", "gpt-5.5-2026-04-23", "gpt-6-future"])(
   "%s retains configured temperature handling",
   async (model) => {
-    const fetchMock = jest
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        status: 200,
-        body: OpenRouterTestFixture.createSseStream([]),
-      });
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: OpenRouterTestFixture.createSseStream([]),
+    });
     globalThis.fetch = fetchMock;
     await drain("openai", {
       model,
