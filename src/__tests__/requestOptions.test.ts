@@ -447,7 +447,14 @@ describe("additional HTTP request paths", () => {
           }),
         )
         .mockResolvedValueOnce(
-          new Response("data: [DONE]\n\n", { status: 200 }),
+          new Response(
+            `data: ${JSON.stringify({
+              choices: [
+                { delta: { content: "Recovered" }, finish_reason: "stop" },
+              ],
+            })}\n\ndata: [DONE]\n\n`,
+            { status: 200 },
+          ),
         );
       try {
         const provider = createProvider(
@@ -465,7 +472,17 @@ describe("additional HTTP request paths", () => {
           false,
           { maxRetries: 1, consecutive529Limit: 3 },
         );
-        await drain(provider.streamChat({ ...request, toolChoice: "auto" }));
+        const events = [];
+        for await (const event of provider.streamChat({
+          ...request,
+          toolChoice: "auto",
+        })) {
+          events.push(event);
+        }
+        expect(events).toContainEqual({
+          type: "assistant_text",
+          delta: "Recovered",
+        });
         expect(fetch).toHaveBeenCalledTimes(2);
         const bodies = fetch.mock.calls.map((call) =>
           JSON.parse(call[1]?.body as string),
