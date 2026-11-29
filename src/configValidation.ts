@@ -129,6 +129,7 @@ function validateProviderModel(
     model.contextWindowTokens,
     `Provider "${providerName}" model "${model.key}" contextWindowTokens`,
   );
+  validateModelCapabilities(model.capabilities);
   validateUniqueModelKey(providerName, model.key, seenModelKeys);
 }
 
@@ -336,4 +337,24 @@ export function validateOpenAiAuthConfig(provider: {
         "ChatGPT access cannot include an API key; choose billing explicitly.",
       );
   }
+}
+
+export function validateModelCapabilities(value: unknown): void {
+  if (value === undefined) return;
+  if (
+    !isPlainObject(value) ||
+    Object.entries(value).some(
+      ([field, support]) =>
+        ![
+          "toolCalling",
+          "parallelToolCalls",
+          "exposedReasoning",
+          "structuredOutput",
+        ].includes(field) ||
+        !["supported", "unsupported", "unknown"].includes(String(support)),
+    )
+  )
+    throw new Error(
+      "Invalid model capabilities: expected an object of supported, unsupported or unknown declarations",
+    );
 }

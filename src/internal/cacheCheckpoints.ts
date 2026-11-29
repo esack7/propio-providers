@@ -16,7 +16,7 @@ export function checkpointSupport(
   if (responsesCacheSupport(provider, model).explicit) return "responses";
   if (
     provider === "anthropic" &&
-    /^claude-(?:(?:sonnet|opus|haiku)-4-(?:5|6)|(?:sonnet|opus)-4)(?:$|-\d{8}$)/.test(
+    /^claude-(?:(?:sonnet|opus|haiku)-4-(?:5|6)|(?:sonnet|opus)-4|opus-4-1)(?:$|-\d{8}$)/.test(
       model,
     )
   )
@@ -24,7 +24,7 @@ export function checkpointSupport(
   if (provider !== "bedrock") return undefined;
   const id = model.replace(/^(?:us|eu|apac|global)\./, "");
   if (
-    /^anthropic\.claude-(?:sonnet-4-6|opus-4-6-v1|(?:sonnet-4-5-20250929|opus-4-5-20251101|haiku-4-5-20251001)-v1:0)$/.test(
+    /^anthropic\.claude-(?:sonnet-4-6|opus-4-6-v1|opus-4-1-20250805-v1:0|sonnet-4-20250514-v1:0|opus-4-20250514-v1:0|(?:sonnet-4-5-20250929|opus-4-5-20251101|haiku-4-5-20251001)-v1:0)$/.test(
       id,
     )
   )

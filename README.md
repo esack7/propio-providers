@@ -379,3 +379,42 @@ Text is supported; images and hosted tools are explicitly rejected pending verif
 ## License
 
 MIT
+
+## Adapter cache matrix
+
+All rows are **experimental**: credential-free request/usage fixtures are evidence
+of serialization only. No live model/account/region combination is verified here.
+`adapterCacheMatrix.test.ts` constructs all ten modes through the public factory.
+Unknown models remain usable; unknown capability values require ordinary defaults.
+
+| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility                                                       |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| Anthropic Messages         | Bounded Claude 4 IDs, including Opus 4.1                      | Stable checkpoint, 5m/1h                   | Reported reads/writes                                                  |
+| Bedrock ConverseStream     | Listed Claude and Nova IDs; region/profile dependent          | Checkpoint; Nova 5m only                   | Explicit reads/writes when returned; Nova implicit reuse can omit both |
+| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown            |
+| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned            |
+| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown                                         |
+| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown                                         |
+| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown                          |
+| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                            |
+| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                                         |
+| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown                                         |
+
+Explicit Ollama `host` takes precedence over ambient `OLLAMA_HOST` and is preserved
+verbatim even with `IS_SANDBOX=true`. Omitted hosts retain ambient and sandbox defaults.
+Construction and streaming do not modify either environment variable.
+
+The bounded native checkpoint list is intentionally conservative. Opus 4.1 and
+original Claude 4 IDs describe historical support, not current availability on
+Anthropic-operated platforms; consult the linked Anthropic guide for retirement
+and current models. New model families require resolver evidence before controls
+are accepted. Bedrock explicit Nova counters and implicit Nova counter absence
+are distinct: never infer a zero from omitted metadata.
+
+For an explicitly selected API configuration and model, build then run
+`node scripts/cache-probe.mjs /private/path/provider.json exact-model-id`.
+The probe performs two paid requests with a synthetic prefix and prints only usage
+records. It uses the supplied credential/region/endpoint selection without account
+discovery. Plan mode requires the application's credential source and is rejected.
+This prefix probe does not establish live tool-turn or agent /usage acceptance;
+those gates remain pending. Do not store credentials or raw config in receipts.

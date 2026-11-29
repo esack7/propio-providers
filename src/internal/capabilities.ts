@@ -83,11 +83,7 @@ function describeCheckpointCaching(
   provider: string,
   checkpoint: ReturnType<typeof checkpointSupport>,
 ): ModelCapabilities["promptCaching"] {
-  const counters = checkpoint
-    ? "supported"
-    : provider === "ollama"
-      ? "unsupported"
-      : "unknown";
+  const counters = checkpoint ? "supported" : "unknown";
   return {
     support: checkpoint ? "supported" : "unknown",
     mechanisms:
@@ -178,7 +174,7 @@ function routedCacheMechanisms(
 function routedCacheEligible(provider: string, model: string): boolean {
   switch (provider) {
     case "gemini":
-      return /^gemini-(?:2\.5|3)[.-]/.test(model);
+      return geminiCacheEligible(model);
     case "xai":
       return /^grok-/.test(model);
     case "openrouter":
@@ -197,4 +193,8 @@ function routedOpenAiCacheEligible(model: string): boolean {
     model.startsWith("openai/") &&
     responsesCacheSupport("openai", model.slice(7)).automatic
   );
+}
+
+export function geminiCacheEligible(model: string): boolean {
+  return /^gemini-(?:2\.5|3)[.-]/.test(model);
 }

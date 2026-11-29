@@ -142,6 +142,16 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   }
 
   private supportsRouteCheckpoint(models: string[]): boolean {
+    if (
+      this.providerRouting?.allowFallbacks === false &&
+      this.providerRouting.order?.length === 1 &&
+      models.some(
+        (model) =>
+          model.split("/")[0] !==
+          this.providerRouting!.order![0]!.toLowerCase(),
+      )
+    )
+      return false;
     const mechanism = checkpointSupport("openrouter", models[0]!);
     return (
       mechanism !== undefined &&
@@ -158,10 +168,26 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       ...new Set([model || this.model, ...(this.fallbackModels ?? [])]),
     ];
     const result = super.getCapabilities(models[0]);
-    if (!result.features || models.length < 2) return result;
+    if (!result.features) return result;
     const caches = models.map(
       (key) => super.getCapabilities(key).features!.promptCaching,
     );
+    // An upstream order is a preference unless fallbacks are disabled. Only
+    // refine model evidence when routing is pinned to its native upstream.
+    const pinned =
+      this.providerRouting?.allowFallbacks === false &&
+      this.providerRouting.order?.length === 1
+        ? this.providerRouting.order[0]?.toLowerCase()
+        : undefined;
+    if (pinned && models.some((key) => key.split("/")[0] !== pinned)) {
+      for (const cache of caches) {
+        cache.support = "unknown";
+        cache.mechanisms = [];
+        cache.controls = cache.controls.filter(
+          (field) => field === "sessionId",
+        );
+      }
+    }
     const first = caches[0]!;
     const mechanisms = first.mechanisms.filter(
       (value) =>
@@ -241,8 +267,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         this.applyRequestBodyExtras(body);
         if (request.cacheCheckpoint) {
           let systemIndex = 0;
-          body.messages = (body.messages as Array<Record<string, unknown>>).map(
-            (message) => {
+          body.messages = (body.messages as Array<Record<string, unknown>>)
+            .map((message) => {
               if (
                 message.role !== "system" ||
                 systemIndex++ !== request.cacheCheckpoint!.systemMessageIndex
@@ -260,8 +286,13 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
                 ...message,
                 content: [{ type: "text", text: message.content, ...marker }],
               };
-            },
-          );
+            })
+            .filter(
+              (message) =>
+                message.role !== "system" ||
+                typeof message.content !== "string" ||
+                message.content.trim().length > 0,
+            );
         }
         if (
           request.providerOptions?.provider === "openrouter" &&
