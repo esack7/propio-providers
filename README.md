@@ -267,7 +267,7 @@ endpoint retries. Reasoning requests select Responses; ordinary requests select
 Chat Completions. Cloudflare accepts
 `{ provider: "cloudflare", sessionAffinity: "opaque-session" }`, sent as
 `x-session-affinity` on Workers AI chat completions. This is prefix reuse,
-independent of AI Gateway response caching. Cache eligibility is limited to the two
+independent of AI Gateway response caching. Cache eligibility is limited to the three
 model IDs recognized by the adapter capability resolver, based on the
 [Workers AI prompt caching model list](https://developers.cloudflare.com/workers-ai/features/prompt-caching/). Affinity identifiers must contain no
 private prompt material. Omission preserves existing routing defaults.
@@ -400,7 +400,7 @@ Unknown models remain usable; unknown capability values require ordinary default
 | Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown                          | Experimental; credential-free fixtures only |
 | OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                            | Experimental; credential-free fixtures only |
 | xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
-| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
+| Cloudflare Workers AI chat | Three listed eligible model IDs                               | sessionAffinity header                     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
 
 Explicit Ollama `host` takes precedence over ambient `OLLAMA_HOST` and is preserved
 verbatim even with `IS_SANDBOX=true`. Omitted hosts retain ambient and sandbox defaults.
@@ -553,3 +553,39 @@ option on gemini-3.8-flash completed one lookup and two requests, reporting 9069
 cached input tokens on the second request and in session usage. That diagnostic
 is not production acceptance: the packed candidate still requires a live retest.
 All adapter rows remain experimental; missing live receipts still fail the gate.
+
+### Cloudflare prepaid gateway routing
+
+Set `gatewayId` explicitly to route through an existing gateway in the configured
+account. The account-scoped URL and Bearer token stay the same; every request,
+tool continuation and retry includes `cf-aig-gateway-id`. Omission keeps direct
+Workers AI routing. There is no fallback to direct billing after gateway errors.
+
+```json
+{
+  "name": "cloudflare",
+  "type": "cloudflare",
+  "accountId": "your-account-id",
+  "apiKey": "your-api-token",
+  "gatewayId": "propio",
+  "defaultModel": "cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "models": [
+    {
+      "name": "DeepSeek",
+      "key": "cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      "contextWindowTokens": 1048576
+    }
+  ]
+}
+```
+
+Gateway identifiers accept 1–64 ASCII letters, digits, underscores or hyphens.
+To use prepaid credits, configure the gateway's Workers AI setting for Unified
+billing as described in [Cloudflare's Workers AI gateway guide](https://developers.cloudflare.com/ai-gateway/usage/providers/workersai/).
+Gateway response caching is separate from model prompt caching; disable response
+caching when collecting model cache evidence. Gateway routing guarantees no hit.
+The exact [DeepSeek model](https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1017/)
+and its `cf/` spelling now advertise implicit caching based on documented cached
+input support. Streaming requests ask for usage via `stream_options.include_usage`;
+missing counters remain unknown. All combinations remain experimental pending
+selected live receipts; the ten-mode evidence gates remain unchanged.

@@ -1,3 +1,5 @@
+import { createProvider as factory } from "../factory.js";
+import { validateProvidersConfig } from "../configValidation.js";
 import {
   CloudflareProvider,
   normalizeCloudflareModelId,
@@ -88,6 +90,168 @@ describe("normalizeCloudflareModelId", () => {
 
 describe("CloudflareProvider", () => {
   registerProviderTestLifecycle(originalEnv, originalFetch);
+
+  test.each([null, 1, "", " ", "a\r\nb", "a b", "x".repeat(65)])(
+    "rejects invalid gateway %p before I/O",
+    (gatewayId) => {
+      globalThis.fetch = jest.fn();
+      expect(() => createProvider({ gatewayId: gatewayId as string })).toThrow(
+        /gatewayId/,
+      );
+      expect(() =>
+        validateProvidersConfig({
+          default: "cf",
+          providers: [
+            {
+              name: "cf",
+              type: "cloudflare",
+              gatewayId,
+              defaultModel: DEFAULT_MODEL,
+              models: [
+                {
+                  name: "model",
+                  key: DEFAULT_MODEL,
+                  contextWindowTokens: DEFAULT_CONTEXT_WINDOW,
+                },
+              ],
+            },
+          ],
+        }),
+      ).toThrow(/gatewayId/);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([undefined, "propio"])(
+    "preserves gateway %p across factory, tool continuation and retry",
+    async (gatewayId) => {
+      const mockFetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          body: createSseStream([
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\n',
+            "data: [DONE]\n\n",
+          ]),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          text: async () => "capacity",
+        })
+        .mockImplementation(async () => ({
+          ok: true,
+          body: createSseStream([
+            'data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":80}}}\n\n',
+            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+            "data: [DONE]\n\n",
+          ]),
+        }));
+      globalThis.fetch = mockFetch;
+      const model = "cf/deepseek-ai/deepseek-v4.1-flash-1017";
+      const provider = factory(
+        {
+          name: "cf",
+          type: "cloudflare",
+          gatewayId,
+          accountId: DEFAULT_ACCOUNT_ID,
+          apiKey: "cf-test-token",
+          defaultModel: model,
+          models: [
+            {
+              name: "model",
+              key: model,
+              contextWindowTokens: DEFAULT_CONTEXT_WINDOW,
+            },
+          ],
+        },
+        undefined,
+        undefined,
+        false,
+        { maxRetries: 1, consecutive529Limit: 2, baseDelayMs: 0 },
+      );
+      const events: ProviderTraceEvent[] = [];
+      const request: ChatRequest = {
+        model,
+        messages: DEFAULT_REQUEST.messages,
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "lookup",
+              description: "lookup",
+              parameters: { type: "object", properties: {} },
+            },
+          },
+        ],
+        providerOptions: { provider: "cloudflare", sessionAffinity: "opaque" },
+        trace: { requestId: "first", operationId: "op", purpose: "answer" },
+        onTraceEvent: (event) => events.push(event),
+      };
+      let calls;
+      for await (const event of provider.streamChat(request)) {
+        if (event.type === "tool_calls") calls = event.toolCalls;
+      }
+      expect(calls).toHaveLength(1);
+      for await (const _event of provider.streamChat({
+        ...request,
+        trace: { requestId: "second", operationId: "op", purpose: "answer" },
+        messages: [
+          ...request.messages,
+          { role: "assistant", content: "", toolCalls: calls },
+          { role: "tool", content: "found", toolCallId: "call_1" },
+        ],
+      })) {
+        /* consume */
+      }
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      for (const [url, init] of mockFetch.mock.calls) {
+        expect(url).toBe(CLOUDFLARE_ENDPOINT);
+        expect(init.headers).toEqual({
+          Authorization: "Bearer cf-test-token",
+          Accept: "text/event-stream, application/json",
+          "Content-Type": "application/json",
+          "x-session-affinity": "opaque",
+          ...(gatewayId ? { "cf-aig-gateway-id": gatewayId } : {}),
+        });
+        expect(JSON.parse(init.body)).toMatchObject({
+          model: "@" + model,
+          stream_options: { include_usage: true },
+        });
+      }
+      expect(JSON.parse(mockFetch.mock.calls[2][1].body).messages).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            role: "tool",
+            tool_call_id: "call_1",
+            content: "found",
+          }),
+        ]),
+      );
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: "provider_usage_reported",
+            usage: expect.objectContaining({ cacheReadInputTokens: 80 }),
+          }),
+        ]),
+      );
+    },
+  );
+
+  test.each([
+    "cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  ])("documents exact cache eligibility: %s", (model) => {
+    expect(
+      createProvider({ model }).getCapabilities().features?.promptCaching
+        .mechanisms,
+    ).toContain("implicit");
+    expect(
+      createProvider({ model: model + "-unknown" }).getCapabilities().features
+        ?.promptCaching.support,
+    ).toBe("unknown");
+  });
 
   describe("constructor", () => {
     registerAcceptsApiKeyTest({

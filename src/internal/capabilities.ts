@@ -180,7 +180,7 @@ function routedCacheEligible(provider: string, model: string): boolean {
     case "openrouter":
       return routedOpenAiCacheEligible(model);
     case "cloudflare":
-      return /^(?:@cf|cf)\/(?:meta\/llama-3\.3-70b-instruct-fp8-fast|moonshotai\/kimi-k2\.6)$/.test(
+      return /^(?:@cf|cf)\/(?:meta\/llama-3\.3-70b-instruct-fp8-fast|moonshotai\/kimi-k2\.6|deepseek-ai\/deepseek-v4\.1-flash-1017)$/.test(
         model,
       );
     default:
