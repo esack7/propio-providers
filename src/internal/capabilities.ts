@@ -66,12 +66,14 @@ function describeResponsesCaching(
     controls: responses.automatic
       ? [
           "promptCacheKey",
-          "promptCacheRetention",
+          ...(responses.explicit
+            ? ["promptCacheOptions"]
+            : ["promptCacheRetention"]),
           ...(responses.explicit ? ["cacheCheckpoint"] : []),
         ]
       : [],
     readTokens: "supported",
-    writeTokens: "unknown",
+    writeTokens: responses.explicit ? "supported" : "unknown",
   };
 }
 

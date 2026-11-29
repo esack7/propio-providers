@@ -83,17 +83,23 @@ test("explicit OpenAI boundary preserves developer authority", async () => {
   });
   globalThis.fetch = fetchMock;
   await drain("openai", {
-    model: "gpt-5.5",
+    model: "gpt-5.6",
     messages: [
+      { role: "system", content: "" },
       { role: "system", content: "Stable" },
+      { role: "system", content: "  " },
       { role: "system", content: "Runtime" },
     ],
-    cacheCheckpoint: { systemMessageIndex: 0 },
+    cacheCheckpoint: { systemMessageIndex: 1 },
   });
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).input[0]).toEqual({
     role: "developer",
     content: [
-      { type: "input_text", text: "Stable", prompt_cache_breakpoint: true },
+      {
+        type: "input_text",
+        text: "Stable",
+        prompt_cache_breakpoint: { mode: "explicit" },
+      },
     ],
   });
 });
@@ -366,3 +372,96 @@ test("API cache rejection preserves credentials and does not retry", async () =>
   expect(init.headers.Authorization).toBe("Bearer fixture");
   expect(JSON.parse(init.body).prompt_cache_retention).toBe("24h");
 });
+
+test.each(["gpt-5.6", "gpt-5.6-2026-09-01", "gpt-6.1-sol", "gpt-6.2-astra"])(
+  "%s sends native mode and generation-specific lifetimes",
+  async (model) => {
+    for (const ttl of ["30m", "12h"] as const) {
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            'data: {"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":30,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":20}}}}\n\n',
+          ),
+        );
+      globalThis.fetch = fetchMock;
+      const records: any[] = [];
+      await drain("openai", {
+        model,
+        messages: [{ role: "system", content: "Stable" }],
+        cacheCheckpoint: { systemMessageIndex: 0 },
+        providerOptions: {
+          provider: "openai",
+          promptCacheOptions: { mode: "explicit", ttl },
+        },
+        trace: {
+          sessionId: "s",
+          runId: "r",
+          turnId: "t",
+          requestId: "q",
+          purpose: "answer",
+          operationId: "op",
+        },
+        onTraceEvent: (event) => {
+          records.push(event);
+        },
+      });
+      expect(
+        JSON.parse(fetchMock.mock.calls[0][1].body).prompt_cache_options,
+      ).toEqual({ mode: "explicit", ttl });
+      expect(
+        records.find((event) => event.type === "provider_usage_reported").usage,
+      ).toMatchObject({
+        inputTokens: 30,
+        cacheReadInputTokens: 0,
+        cacheWriteInputTokens: 20,
+      });
+      expect(
+        provider("openai", model).getCapabilities().features?.promptCaching
+          .writeTokens,
+      ).toBe("supported");
+    }
+  },
+);
+
+test.each([
+  ["gpt-5.5", { promptCacheOptions: { ttl: "12h" } }],
+  ["gpt-5.5", { promptCacheRetention: "in-memory" }],
+  ["gpt-5.6", { promptCacheRetention: "24h" }],
+  ["gpt-5.6", { promptCacheOptions: { ttl: "24h" } }],
+  ["gpt-5.6", { promptCacheOptions: { mode: "explicit" } }],
+  ["gpt-5.6", { promptCacheOptions: { extra: true } }],
+])("rejects generation-mismatched options on %s", async (model, options) => {
+  const fetchMock = jest.fn();
+  globalThis.fetch = fetchMock;
+  await expect(
+    drain("openai", {
+      model,
+      messages: [{ role: "user", content: "Hi" }],
+      providerOptions: { provider: "openai", ...options },
+    } as ChatRequest),
+  ).rejects.toThrow();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each(["30m", "12h"] as const)(
+  "automatic mode accepts %s TTL",
+  async (ttl) => {
+    const fetchMock = jest.fn().mockResolvedValue(new Response(""));
+    globalThis.fetch = fetchMock;
+    await drain("openai", {
+      model: "gpt-5.6",
+      messages: [
+        { role: "system", content: "Stable" },
+        { role: "user", content: "Hi" },
+      ],
+      providerOptions: {
+        provider: "openai",
+        promptCacheOptions: { mode: "implicit", ttl },
+      },
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.prompt_cache_options).toEqual({ mode: "implicit", ttl });
+    expect(JSON.stringify(body.input)).not.toContain("prompt_cache_breakpoint");
+  },
+);

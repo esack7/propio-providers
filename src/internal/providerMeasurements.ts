@@ -61,7 +61,10 @@ interface OpenAiUsagePayload {
   readonly total_tokens?: number;
   readonly prompt_tokens_details?: { readonly cached_tokens?: number };
   readonly completion_tokens_details?: { readonly reasoning_tokens?: number };
-  readonly input_tokens_details?: { readonly cached_tokens?: number };
+  readonly input_tokens_details?: {
+    readonly cached_tokens?: number;
+    readonly cache_write_tokens?: number;
+  };
   readonly output_tokens_details?: { readonly reasoning_tokens?: number };
 }
 
@@ -151,6 +154,8 @@ export function emitOpenAiCompatibleTrace(options: {
       cacheReadInputTokens:
         options.usage.prompt_tokens_details?.cached_tokens ??
         options.usage.input_tokens_details?.cached_tokens,
+      cacheWriteInputTokens:
+        options.usage.input_tokens_details?.cache_write_tokens,
       reasoningTokens:
         options.usage.completion_tokens_details?.reasoning_tokens ??
         options.usage.output_tokens_details?.reasoning_tokens,

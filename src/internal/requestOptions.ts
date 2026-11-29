@@ -100,6 +100,7 @@ function validateOptionsShape(
   const allowed = [
     "provider",
     field,
+    ...(provider === "openai" ? ["promptCacheOptions"] : []),
     ...(["openai", "meta"].includes(provider)
       ? ["promptCacheKey", "promptCacheRetention"]
       : []),

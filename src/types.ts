@@ -74,6 +74,10 @@ export type ProviderRequestOptions =
   | { readonly provider: "bedrock"; readonly temperature?: number }
   | {
       readonly provider: "openai";
+      readonly promptCacheOptions?: {
+        readonly mode?: "implicit" | "explicit";
+        readonly ttl?: "30m" | "12h";
+      };
       readonly temperature?: number;
       readonly promptCacheKey?: string;
       readonly promptCacheRetention?: "in-memory" | "24h";

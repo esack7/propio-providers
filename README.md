@@ -172,6 +172,7 @@ receive ordinary text messages. Omission preserves uncached request defaults.
 Bedrock sends all nonempty system messages in order even without a checkpoint.
 Empty non-boundary system blocks are omitted on both native checkpoint paths;
 checkpoint indices still refer to the original system-message list.
+Without a checkpoint, Bedrock sends every nonempty system message in order.
 Anthropic sends block-level ephemeral `cache_control`; Bedrock sends one native
 `cachePoint` after that block. Tools precede system content in the cached prefix;
 changing tools or earlier instructions invalidates reuse. This does not enable
@@ -204,13 +205,19 @@ Extended retention follows the explicit model list in the
 including GPT-5, GPT-4.1 and GPT-5.1 Codex variants. Routing-key support is
 resolved separately for recognized Responses families and their variants.
 [Meta documents routing keys and Responses retention](https://dev.meta.ai/docs/prompt-caching).
-The experimental OpenAI GPT-5.5 mapping additionally accepts `cacheCheckpoint`, serialized as
-`prompt_cache_breakpoint` on developer input content. Enabling this mapping converts system input roles to developer, changing the serialized prefix.
-Current OpenAI documentation assigns explicit breakpoints to GPT-5.6 and later;
-the GPT-5.5 mapping still requires transport verification. Breakpoints do not accept
-`ttl`; select retention separately. Other recognized OpenAI models use automatic
-prefix reuse. Meta Muse Spark 1.1 uses automatic reuse with optional routing and
-retention hints, and preserves encrypted reasoning and commentary continuation.
+OpenAI GPT-5.6 and later Responses models accept typed
+`promptCacheOptions: { mode?: "implicit" | "explicit", ttl?: "30m" | "12h" }`.
+A `cacheCheckpoint` sends `prompt_cache_options.mode: "explicit"` and an
+`input_text` block with `prompt_cache_breakpoint: { mode: "explicit" }`;
+system instructions retain developer authority. Empty non-boundary system blocks
+are omitted without moving the selected boundary. Explicit mode requires a
+checkpoint. Use provider options for lifetime, rather than checkpoint TTL.
+Earlier models retain `promptCacheRetention`; GPT-5.5 and GPT-5.5 Pro accept only
+`24h`. Generation-mismatched controls fail before submission. Reported
+`input_tokens_details.cache_write_tokens` is retained independently of reads and
+input totals. These mappings follow the
+[OpenAI prompt-caching guide](https://developers.openai.com/api/docs/guides/prompt-caching);
+fixture coverage is experimental and live acceptance remains pending.
 
 ChatGPT plan access has independent capabilities: optional cache controls remain
 unverified and are rejected. Stable developer instructions and completed-response

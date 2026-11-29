@@ -66,7 +66,7 @@ export function validateCacheCheckpoint(
     fail("ttl must be 5m or 1h");
   if (support === "responses" && boundary.ttl !== undefined)
     fail(
-      "Responses breakpoints do not accept ttl; use providerOptions.promptCacheRetention",
+      "Responses breakpoints do not accept ttl; use providerOptions.promptCacheOptions.ttl",
     );
   if (support === "nova" && boundary.ttl === "1h")
     fail("Nova supports only the default 5m TTL");

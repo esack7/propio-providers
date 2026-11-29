@@ -22,8 +22,15 @@ export function responsesCacheSupport(provider: string, model: string) {
   const id = model.replace(/-\d{4}-\d{2}-\d{2}$/, "");
   const openai = provider === "openai";
   const family = id.split("-");
+  const generation = /^gpt-(\d+)(?:\.(\d+))?(?:-|$)/.exec(id);
+  const modern =
+    openai &&
+    !!generation &&
+    (Number(generation[1]) >= 6 ||
+      (Number(generation[1]) === 5 && Number(generation[2]) >= 6));
   const automatic = openai
-    ? [
+    ? modern ||
+      [
         "gpt-4o",
         "gpt-4.1",
         "gpt-5",
@@ -37,7 +44,8 @@ export function responsesCacheSupport(provider: string, model: string) {
     : provider === "meta" && id === "muse-spark-1.1";
   return {
     automatic,
-    explicit: openai && id === "gpt-5.5",
+    explicit: modern,
+    legacy24Only: openai && ["gpt-5.5", "gpt-5.5-pro"].includes(id),
     extended: automatic && (!openai || extendedRetentionModels.has(id)),
   };
 }
@@ -49,10 +57,15 @@ export function validateResponsesCacheOptions(
   const options = request.providerOptions;
   if (
     !options ||
-    !("promptCacheKey" in options || "promptCacheRetention" in options)
+    !(
+      "promptCacheKey" in options ||
+      "promptCacheRetention" in options ||
+      "promptCacheOptions" in options
+    )
   )
     return;
   const support = responsesCacheSupport(provider, request.model);
+  validateLifetimeOptions(request, support.explicit);
   if (!support.automatic)
     throw new ProviderInvalidRequestError(
       "Selected model/transport has no documented cache controls; omit cache options",
@@ -70,11 +83,13 @@ export function validateResponsesCacheOptions(
   if (
     "promptCacheRetention" in options &&
     options.promptCacheRetention !== undefined &&
-    (!["in-memory", "24h"].includes(options.promptCacheRetention) ||
+    (support.explicit ||
+      (support.legacy24Only && options.promptCacheRetention !== "24h") ||
+      !["in-memory", "24h"].includes(options.promptCacheRetention) ||
       (options.promptCacheRetention === "24h" && !support.extended))
   )
     throw new ProviderInvalidRequestError(
-      "promptCacheRetention is not supported for the selected model; use in-memory or omit it",
+      "promptCacheRetention is not supported for the selected model; GPT-5.5 requires 24h, GPT-5.6+ requires promptCacheOptions.ttl",
     );
 }
 
@@ -83,6 +98,18 @@ export function responsesCacheFields(
 ): Record<string, unknown> {
   const options = request.providerOptions;
   return {
+    ...(request.cacheCheckpoint
+      ? {
+          prompt_cache_options: {
+            mode: "explicit",
+            ...(options && "promptCacheOptions" in options
+              ? options.promptCacheOptions
+              : {}),
+          },
+        }
+      : options && "promptCacheOptions" in options && options.promptCacheOptions
+        ? { prompt_cache_options: options.promptCacheOptions }
+        : {}),
     ...(options &&
     "promptCacheKey" in options &&
     options.promptCacheKey !== undefined
@@ -99,4 +126,31 @@ export function responsesCacheFields(
         }
       : {}),
   };
+}
+
+function validateLifetimeOptions(request: ChatRequest, modern: boolean): void {
+  const options = request.providerOptions;
+  if (
+    !options ||
+    !("promptCacheOptions" in options) ||
+    options.promptCacheOptions === undefined
+  )
+    return;
+  const value = options.promptCacheOptions;
+  if (
+    !modern ||
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => !["mode", "ttl"].includes(key)) ||
+    (value.mode !== undefined &&
+      !["implicit", "explicit"].includes(value.mode)) ||
+    (value.ttl !== undefined && !["30m", "12h"].includes(value.ttl)) ||
+    (request.cacheCheckpoint && value.mode === "implicit") ||
+    (value.mode === "explicit" && !request.cacheCheckpoint)
+  ) {
+    throw new ProviderInvalidRequestError(
+      "promptCacheOptions requires GPT-5.6+ Responses, mode implicit or explicit, and ttl 30m or 12h; explicit mode requires cacheCheckpoint",
+    );
+  }
 }
