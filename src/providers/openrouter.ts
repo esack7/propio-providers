@@ -141,6 +141,16 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     this.retryConfig = options.retryConfig;
   }
 
+  private supportsRouteCheckpoint(models: string[]): boolean {
+    const mechanism = checkpointSupport("openrouter", models[0]!);
+    return (
+      mechanism !== undefined &&
+      models.every(
+        (model) => checkpointSupport("openrouter", model) === mechanism,
+      )
+    );
+  }
+
   getCapabilities(
     model?: string,
   ): import("../interface.js").ProviderCapabilities {
@@ -162,11 +172,17 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
           support: caches.every((cache) => cache.support === "supported")
             ? "supported"
             : "unknown",
-          mechanisms: first.mechanisms.filter((value) =>
-            caches.every((cache) => cache.mechanisms.includes(value)),
+          mechanisms: first.mechanisms.filter(
+            (value) =>
+              (value !== "checkpoint" ||
+                this.supportsRouteCheckpoint(models)) &&
+              caches.every((cache) => cache.mechanisms.includes(value)),
           ),
-          controls: first.controls.filter((value) =>
-            caches.every((cache) => cache.controls.includes(value)),
+          controls: first.controls.filter(
+            (value) =>
+              (value !== "cacheCheckpoint" ||
+                this.supportsRouteCheckpoint(models)) &&
+              caches.every((cache) => cache.controls.includes(value)),
           ),
         },
       },
@@ -803,11 +819,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         this.name,
         "chat_completions",
       );
-      if (
-        request.cacheCheckpoint &&
-        checkpointSupport(this.name, model) !==
-          checkpointSupport(this.name, request.model)
-      )
+      if (request.cacheCheckpoint && !this.supportsRouteCheckpoint(models))
         throw new ProviderInvalidRequestError(
           "OpenRouter checkpoint requires all fallback models to use the same cache mechanism",
         );

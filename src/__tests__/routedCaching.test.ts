@@ -159,6 +159,26 @@ test("OpenRouter validates actual fallback route before submitting checkpoints",
   });
 });
 
+test.each([undefined, "1h"] as const)(
+  "OpenRouter mixed checkpoint mechanisms reject ttl=%s before I/O",
+  async (ttl) => {
+    const mock = transport();
+    const model = "anthropic/claude-sonnet-4-6";
+    const provider = fixture("openrouter", model, ["openai/gpt-5.6"]);
+    const caching = provider.getCapabilities().features!.promptCaching;
+    expect(caching.mechanisms).not.toContain("checkpoint");
+    expect(caching.controls).not.toContain("cacheCheckpoint");
+    await expect(
+      drain(provider, {
+        model,
+        messages: [{ role: "system", content: "stable" }],
+        cacheCheckpoint: { systemMessageIndex: 0, ...(ttl ? { ttl } : {}) },
+      }),
+    ).rejects.toThrow("same cache mechanism");
+    expect(mock).not.toHaveBeenCalled();
+  },
+);
+
 test.each(["gemini", "openrouter", "xai", "cloudflare"] as const)(
   "%s preserves absent, zero and positive cache reads on chat route",
   async (type) => {
