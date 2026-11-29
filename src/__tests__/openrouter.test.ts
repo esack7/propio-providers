@@ -985,7 +985,7 @@ describe("OpenRouterProvider", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(diagnosticEvents).toHaveLength(0);
       expect(capturedBody).toEqual({
-        model: "openai/gpt-3.5-turbo",
+        model: "openai/gpt-4o-mini",
         messages: [{ role: "user", content: "Hello" }],
         stream: true,
         stream_options: { include_usage: true },

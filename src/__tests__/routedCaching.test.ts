@@ -30,14 +30,21 @@ async function drain(
     /* drain */
   }
 }
-function transport() {
+function transport(responses = false) {
   const mock = jest.fn().mockImplementation(async () => ({
     ok: true,
     status: 200,
-    body: OpenRouterTestFixture.createSseStream([
-      'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
-      "data: [DONE]\n\n",
-    ]),
+    body: OpenRouterTestFixture.createSseStream(
+      responses
+        ? [
+            'data: {"type":"response.output_text.delta","delta":"ok"}\n\n',
+            'data: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+          ]
+        : [
+            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+            "data: [DONE]\n\n",
+          ],
+    ),
   }));
   globalThis.fetch = mock as typeof fetch;
   return mock;
@@ -46,7 +53,7 @@ function transport() {
 test.each([false, true])(
   "xAI affinity uses actual selected transport, reasoning=%s",
   async (requestReasoning) => {
-    const mock = transport();
+    const mock = transport(requestReasoning);
     await drain(fixture("xai", "grok-4"), {
       model: "grok-4",
       messages: [{ role: "user", content: "hi" }],
@@ -57,6 +64,8 @@ test.each([false, true])(
       `https://api.x.ai/v1/${requestReasoning ? "responses" : "chat/completions"}`,
     );
     expect(mock.mock.calls[0][1].headers["x-grok-conv-id"]).toBe("opaque");
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(mock.mock.calls[0][1].body).model).toBe("grok-4");
   },
 );
 
@@ -118,7 +127,14 @@ test("OpenRouter validates actual fallback route before submitting checkpoints",
     drain(fixture("openrouter", request.model, ["unknown/model"]), request),
   ).rejects.toThrow("checkpoint");
   expect(mock).not.toHaveBeenCalled();
-  await drain(fixture("openrouter", "unknown/model", [request.model]), request);
+  await drain(fixture("openrouter", "unknown/model", [request.model]), {
+    ...request,
+    model: "unknown/model",
+  });
+  expect(mock).toHaveBeenCalledTimes(1);
+  expect(mock.mock.calls[0][0]).toBe(
+    "https://openrouter.ai/api/v1/chat/completions",
+  );
   const body = JSON.parse(mock.mock.calls[0][1].body);
   expect(body).toMatchObject({
     model: request.model,
