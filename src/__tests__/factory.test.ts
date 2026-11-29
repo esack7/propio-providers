@@ -160,6 +160,12 @@ describe("Provider Factory", () => {
       expect(() => createProvider(config)).toThrow(/openai/);
     });
 
+    it("reports unknown providers before inspecting model configuration", () => {
+      expect(() =>
+        createProvider({ type: "unknown" } as unknown as ProviderConfig),
+      ).toThrow(/Unknown provider type: "unknown"\. Valid providers:.*openai/);
+    });
+
     it("should create OpenAiProvider from openai config", () => {
       const config: OpenAiProviderConfig = {
         name: "openai",

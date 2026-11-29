@@ -195,7 +195,9 @@ export function createProvider(
       "anthropic",
     ].includes(config.type)
   )
-    throw new Error(`Unknown provider type: "${config.type}"`);
+    throw new Error(
+      `Unknown provider type: "${config.type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
+    );
   for (const model of config.models)
     validateModelCapabilities(model.capabilities);
   const provider = instantiateProvider(
