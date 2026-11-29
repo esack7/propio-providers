@@ -251,7 +251,8 @@ through OpenRouter remains unverified, so OpenAI routes reject checkpoints and
 checkpoint TTLs before I/O; omit the checkpoint on those routes. Claude routes
 require explicit checkpoints and do not advertise automatic reuse. Unknown
 candidates reject checkpoints before I/O.
-Automatic reuse still depends on the upstream actually selected; a changed route
+Pinned non-native upstreams have unknown cache capabilities and reject explicit
+checkpoints. Automatic reuse still depends on the upstream actually selected; a changed route
 can miss the cache. Returned model and `upstreamProvider` metadata and reported cache counters describe
 the observed response rather than guaranteeing a hit.
 
@@ -383,18 +384,18 @@ of serialization only. No live model/account/region combination is verified here
 `adapterCacheMatrix.test.ts` constructs all ten modes through the public factory.
 Unknown models remain usable; unknown capability values require ordinary defaults.
 
-| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility Status / evidence                                                                                 |
-| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Anthropic Messages         | Bounded Claude IDs, including 5.5 and Opus 4.1                | Stable checkpoint, 5m/1h                   | Reported reads/writes Experimental; credential-free fixtures only                                                  |
-| Bedrock ConverseStream     | Listed Claude and Nova IDs; region/profile dependent          | Checkpoint; Nova 5m only                   | Explicit reads/writes when returned; Nova implicit reuse can omit both Experimental; credential-free fixtures only |
-| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown Experimental; credential-free fixtures only            |
-| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned Experimental; credential-free fixtures only            |
-| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
-| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
-| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown Experimental; credential-free fixtures only                          |
-| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream Experimental; credential-free fixtures only                            |
-| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
-| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown Experimental; credential-free fixtures only                                         |
+| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility                                                       | Status / evidence                           |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------- |
+| Anthropic Messages         | Bounded Claude IDs, including 5.5 and Opus 4.1                | Stable checkpoint, 5m/1h                   | Reported reads/writes                                                  | Experimental; credential-free fixtures only |
+| Bedrock ConverseStream     | Listed Claude and Nova IDs; region/profile dependent          | Checkpoint; Nova 5m only                   | Explicit reads/writes when returned; Nova implicit reuse can omit both | Experimental; credential-free fixtures only |
+| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown            | Experimental; credential-free fixtures only |
+| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned            | Experimental; credential-free fixtures only |
+| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
+| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
+| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown                          | Experimental; credential-free fixtures only |
+| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                            | Experimental; credential-free fixtures only |
+| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
+| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
 
 Explicit Ollama `host` takes precedence over ambient `OLLAMA_HOST` and is preserved
 verbatim even with `IS_SANDBOX=true`. Omitted hosts retain ambient and sandbox defaults.

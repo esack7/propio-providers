@@ -266,8 +266,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
         this.applyRequestBodyExtras(body);
         if (request.cacheCheckpoint) {
           let systemIndex = 0;
-          body.messages = (body.messages as Array<Record<string, unknown>>)
-            .map((message) => {
+          body.messages = (body.messages as Array<Record<string, unknown>>).map(
+            (message) => {
               if (
                 message.role !== "system" ||
                 systemIndex++ !== request.cacheCheckpoint!.systemMessageIndex
@@ -285,13 +285,8 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
                 ...message,
                 content: [{ type: "text", text: message.content, ...marker }],
               };
-            })
-            .filter(
-              (message) =>
-                message.role !== "system" ||
-                typeof message.content !== "string" ||
-                message.content.trim().length > 0,
-            );
+            },
+          );
         }
         body.messages = (
           body.messages as Array<Record<string, unknown>>

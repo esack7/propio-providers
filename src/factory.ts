@@ -173,7 +173,6 @@ function instantiateProvider(
   }
 }
 
-/** Preserve the concrete adapter while applying exact-model capability declarations. */
 export const providerTypes = [
   "ollama",
   "bedrock",
@@ -186,6 +185,7 @@ export const providerTypes = [
   "anthropic",
 ] as const;
 
+/** Preserve the concrete adapter while applying exact-model capability declarations. */
 export function createProvider(
   config: ProviderConfig,
   modelKey?: string,

@@ -127,5 +127,13 @@ test("matrix covers factory types, access modes and README rows", () => {
   expect(table.split("\n").filter((line) => line.startsWith("|")).length).toBe(
     rows.length + 2,
   );
+  const tableRows = table.split("\n").filter((line) => line.startsWith("|"));
+  for (const row of tableRows)
+    expect(row.split("|").slice(1, -1)).toHaveLength(5);
+  expect(tableRows[0]!.split("|")[5]!.trim()).toBe("Status / evidence");
+  for (const row of tableRows.slice(2))
+    expect(row.split("|")[5]!.trim()).toBe(
+      "Experimental; credential-free fixtures only",
+    );
   for (const label of labels) expect(table).toContain(label);
 });
