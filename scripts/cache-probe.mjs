@@ -1,5 +1,6 @@
 // Opt-in only: caller selects configuration, account binding, and exact model.
 import { readFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 async function main() {
@@ -84,5 +85,9 @@ export async function runCacheProbe({
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// Node resolves the module's symlinks, including macOS's /var -> /private/var.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+)
   await main();

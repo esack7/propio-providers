@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,6 +41,13 @@ test("probe imports without build output and CLI loads its module-relative artif
     );
     expect(
       execFileSync(process.execPath, [script], { cwd: tmpdir() })
+        .toString()
+        .trim(),
+    ).toBe("loaded probe artifact");
+    const linkedScript = join(root, "linked-probe.mjs");
+    symlinkSync(script, linkedScript);
+    expect(
+      execFileSync(process.execPath, [linkedScript], { cwd: tmpdir() })
         .toString()
         .trim(),
     ).toBe("loaded probe artifact");
