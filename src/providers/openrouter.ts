@@ -1,3 +1,4 @@
+import { checkpointSupport } from "../internal/cacheCheckpoints.js";
 import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   ChatRequest,
@@ -140,6 +141,38 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     this.retryConfig = options.retryConfig;
   }
 
+  getCapabilities(
+    model?: string,
+  ): import("../interface.js").ProviderCapabilities {
+    const models = this.fallbackModels?.length
+      ? this.fallbackModels
+      : [model || this.model];
+    const result = super.getCapabilities(models[0]);
+    if (!result.features || models.length < 2) return result;
+    const caches = models.map(
+      (key) => super.getCapabilities(key).features!.promptCaching,
+    );
+    const first = caches[0]!;
+    return {
+      ...result,
+      features: {
+        ...result.features,
+        promptCaching: {
+          ...first,
+          support: caches.every((cache) => cache.support === "supported")
+            ? "supported"
+            : "unknown",
+          mechanisms: first.mechanisms.filter((value) =>
+            caches.every((cache) => cache.mechanisms.includes(value)),
+          ),
+          controls: first.controls.filter((value) =>
+            caches.every((cache) => cache.controls.includes(value)),
+          ),
+        },
+      },
+    };
+  }
+
   private emitDiagnostic(event: ProviderDiagnosticEvent): void {
     this.onDiagnosticEvent?.(event);
   }
@@ -182,12 +215,44 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   ): Record<string, unknown> {
     const body = buildOpenAIChatCompletionRequestBody({
       request,
-      model: this.model,
+      model: request.model || this.model,
       mapMessage: (msg) => this.chatMessageToOpenAIMessage(msg),
       mapTool: (tool) => this.chatToolToOpenAITool(tool),
       includeTools,
       extra: (body) => {
         this.applyRequestBodyExtras(body);
+        if (request.cacheCheckpoint) {
+          let systemIndex = 0;
+          body.messages = (body.messages as Array<Record<string, unknown>>).map(
+            (message) => {
+              if (
+                message.role !== "system" ||
+                systemIndex++ !== request.cacheCheckpoint!.systemMessageIndex
+              )
+                return message;
+              const marker =
+                checkpointSupport("openrouter", request.model) === "responses"
+                  ? { prompt_cache_breakpoint: { mode: "explicit" } }
+                  : {
+                      cache_control: {
+                        type: "ephemeral",
+                        ...(request.cacheCheckpoint!.ttl
+                          ? { ttl: request.cacheCheckpoint!.ttl }
+                          : {}),
+                      },
+                    };
+              return {
+                ...message,
+                content: [{ type: "text", text: message.content, ...marker }],
+              };
+            },
+          );
+        }
+        if (
+          request.providerOptions?.provider === "openrouter" &&
+          request.providerOptions.sessionId
+        )
+          body.session_id = request.providerOptions.sessionId;
       },
     });
     body.stream_options = { include_usage: true };
@@ -728,7 +793,25 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
-    validateRequestOptions(request, this.name, "chat_completions");
+    const models = this.fallbackModels?.length
+      ? this.fallbackModels
+      : [request.model || this.model];
+    request = { ...request, model: models[0]! };
+    for (const model of models) {
+      validateRequestOptions(
+        { ...request, model },
+        this.name,
+        "chat_completions",
+      );
+      if (
+        request.cacheCheckpoint &&
+        checkpointSupport(this.name, model) !==
+          checkpointSupport(this.name, request.model)
+      )
+        throw new ProviderInvalidRequestError(
+          "OpenRouter checkpoint requires all fallback models to use the same cache mechanism",
+        );
+    }
     try {
       const response = await this.fetchStreamResponseWithRetry(request);
       yield* this.streamResponse(

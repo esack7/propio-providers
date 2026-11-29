@@ -51,6 +51,8 @@ function describePromptCaching(
   checkpoint: ReturnType<typeof checkpointSupport>,
   model: string,
 ): ModelCapabilities["promptCaching"] {
+  const routed = describeRoutedCaching(provider, model, checkpoint);
+  if (routed) return routed;
   const responses = responsesCacheSupport(provider, model);
   if (responses.automatic || provider === "openai-chatgpt")
     return describeResponsesCaching(responses);
@@ -131,5 +133,47 @@ export function withModelCapabilities(
   return {
     ...capabilities,
     features: describeModelCapabilities(provider, model),
+  };
+}
+
+function describeRoutedCaching(
+  provider: string,
+  model: string,
+  checkpoint: ReturnType<typeof checkpointSupport>,
+): ModelCapabilities["promptCaching"] | undefined {
+  const controls: Record<string, string[]> = {
+    gemini: ["cachedContent"],
+    openrouter: ["sessionId"],
+    xai: ["conversationId"],
+    cloudflare: ["sessionAffinity"],
+  };
+  if (!controls[provider]) return undefined;
+  const eligible =
+    provider === "gemini"
+      ? /^gemini-(?:2\.5|3)[.-]/.test(model)
+      : provider === "xai"
+        ? /^grok-/.test(model)
+        : provider === "openrouter"
+          ? Boolean(checkpoint) ||
+            (model.startsWith("openai/") &&
+              responsesCacheSupport("openai", model.slice(7)).automatic)
+          : /^(?:@cf|cf)\/(?:meta\/llama-3\.3-70b-instruct-fp8-fast|moonshotai\/kimi-k2\.6)$/.test(
+              model,
+            );
+  return {
+    support: eligible ? "supported" : "unknown",
+    mechanisms: [
+      ...(eligible ? ["implicit"] : []),
+      ...(provider === "gemini" && eligible ? ["reference"] : []),
+      ...(checkpoint ? ["checkpoint"] : []),
+    ],
+    controls: [
+      ...controls[provider]!.filter(
+        (field) => field !== "cachedContent" || eligible,
+      ),
+      ...(checkpoint ? ["cacheCheckpoint"] : []),
+    ],
+    readTokens: "supported",
+    writeTokens: provider === "openrouter" ? "supported" : "unknown",
   };
 }

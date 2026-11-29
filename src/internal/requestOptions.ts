@@ -81,6 +81,7 @@ function validateProviderOptions(
   if (transport === "chatgpt_responses")
     fail("providerOptions are not supported on ChatGPT plan access");
   validateResponsesCacheOptions(request, provider);
+  validateRoutedOptions(request, provider, fail);
   const value = (options as unknown as Record<string, unknown>)[field];
   if (value === undefined) return;
   validateTemperatureMode(request, provider, field, fail);
@@ -100,6 +101,7 @@ function validateOptionsShape(
   const allowed = [
     "provider",
     field,
+    ...routedOptionNames(provider),
     ...(provider === "openai" ? ["promptCacheOptions"] : []),
     ...(["openai", "meta"].includes(provider)
       ? ["promptCacheKey", "promptCacheRetention"]
@@ -219,5 +221,52 @@ function serializeToolChoice(
       return { type: "function", name: choice.name };
     default:
       return { type: "function", function: { name: choice.name } };
+  }
+}
+
+function routedOptionNames(provider: string): string[] {
+  return (
+    (
+      {
+        gemini: ["cachedContent"],
+        openrouter: ["sessionId"],
+        xai: ["conversationId"],
+        cloudflare: ["sessionAffinity"],
+      } as Record<string, string[]>
+    )[provider] ?? []
+  );
+}
+
+function validateRoutedOptions(
+  request: ChatRequest,
+  provider: string,
+  fail: (message: string) => never,
+): void {
+  const options = request.providerOptions as unknown as Record<string, unknown>;
+  for (const field of routedOptionNames(provider)) {
+    const value = options[field];
+    if (value === undefined) continue;
+    if (
+      typeof value !== "string" ||
+      !value.trim() ||
+      value.length > 256 ||
+      /[\r\n]/.test(value)
+    )
+      fail(
+        `${field} must be a nonempty opaque identifier of at most 256 characters`,
+      );
+    if (field === "cachedContent") {
+      if (!/^cachedContents\/[A-Za-z0-9_-]+$/.test(value as string))
+        fail("cachedContent must be a cachedContents/resource reference");
+      if (
+        request.messages.some((message) => message.role === "system") ||
+        request.tools?.length
+      )
+        fail(
+          "cachedContent owns system instructions and tools; omit system messages and tools supplied by the resource",
+        );
+      if (!/^gemini-(?:2\.5|3)[.-]/.test(request.model))
+        fail("cachedContent requires a documented Gemini caching model");
+    }
   }
 }
