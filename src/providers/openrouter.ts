@@ -169,7 +169,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
     ];
     const result = super.getCapabilities(models[0]);
     if (!result.features) return result;
-    const caches = models.map(
+    const modelCaches = models.map(
       (key) => super.getCapabilities(key).features!.promptCaching,
     );
     // An upstream order is a preference unless fallbacks are disabled. Only
@@ -179,15 +179,15 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       this.providerRouting.order?.length === 1
         ? this.providerRouting.order[0]?.toLowerCase()
         : undefined;
-    if (pinned && models.some((key) => key.split("/")[0] !== pinned)) {
-      for (const cache of caches) {
-        cache.support = "unknown";
-        cache.mechanisms = [];
-        cache.controls = cache.controls.filter(
-          (field) => field === "sessionId",
-        );
-      }
-    }
+    const caches =
+      pinned && models.some((key) => key.split("/")[0] !== pinned)
+        ? modelCaches.map((cache) => ({
+            ...cache,
+            support: "unknown" as const,
+            mechanisms: [],
+            controls: cache.controls.filter((field) => field === "sessionId"),
+          }))
+        : modelCaches;
     const first = caches[0]!;
     const mechanisms = first.mechanisms.filter(
       (value) =>
