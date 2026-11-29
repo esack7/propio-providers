@@ -1,0 +1,102 @@
+import { createProvider } from "../factory.js";
+import type { ProviderConfig } from "../config.js";
+
+const types = [
+  "anthropic",
+  "bedrock",
+  "ollama",
+  "openrouter",
+  "openai",
+  "meta",
+  "gemini",
+  "xai",
+  "cloudflare",
+] as const;
+
+describe("factory capability contract", () => {
+  test.each(types)("%s describes the selected and unknown model", (type) => {
+    const provider = createProvider({
+      name: type,
+      type,
+      models: [
+        { name: "Fixture", key: "fixture-model", contextWindowTokens: 8192 },
+      ],
+      defaultModel: "fixture-model",
+      apiKey: "fixture",
+      accountId: "fixture",
+      region: "us-east-1",
+    } as ProviderConfig);
+    const capabilities = provider.getCapabilities();
+    expect(capabilities.contextWindowTokens).toBe(8192);
+    expect(capabilities.features?.model).toBe("fixture-model");
+    const unknown = provider.getCapabilities("unknown-future-model").features!;
+    expect(unknown.toolCalling).toBe("unknown");
+    expect(unknown.parallelToolCalls).toBe("unknown");
+    expect(unknown.exposedReasoning).toBe("unknown");
+    expect(unknown.structuredOutput).toBe("unknown");
+    expect(unknown.promptCaching.controls).toEqual([]);
+    expect(unknown.usage).toBe("supported");
+  });
+
+  test("exact-model declarations do not leak to unknown models", () => {
+    const provider = createProvider({
+      name: "configured",
+      type: "openai",
+      apiKey: "fixture",
+      models: [
+        {
+          name: "Known",
+          key: "known",
+          contextWindowTokens: 8192,
+          capabilities: {
+            toolCalling: "unsupported",
+            structuredOutput: "supported",
+          },
+        },
+      ],
+      defaultModel: "known",
+    });
+    expect(provider.getCapabilities().features?.structuredOutput).toBe(
+      "supported",
+    );
+    expect(
+      provider.getCapabilities("different").features?.structuredOutput,
+    ).toBe("unknown");
+    expect(() =>
+      provider.streamChat({
+        model: "known",
+        messages: [],
+        toolChoice: "required",
+      }),
+    ).toThrow("does not support");
+  });
+
+  test("ChatGPT access describes its independent transport", () => {
+    const provider = createProvider(
+      {
+        name: "plan",
+        type: "openai",
+        auth: { mode: "chatgpt", accountId: "selected" },
+        models: [
+          { name: "Fixture", key: "fixture", contextWindowTokens: 8192 },
+        ],
+        defaultModel: "fixture",
+      },
+      undefined,
+      undefined,
+      false,
+      undefined,
+      {
+        openAiCredentialSource: () => ({
+          getAccessToken: async () => "fixture",
+        }),
+      },
+    );
+    expect(provider.getCapabilities().features?.transport).toBe(
+      "chatgpt_responses",
+    );
+    expect(
+      provider.getCapabilities().features?.requestControls.outputTokenLimit,
+    ).toBe("unsupported");
+  });
+});

@@ -1,3 +1,4 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   ChatMessage,
   ChatRequest,
@@ -141,17 +142,17 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
       );
     }
     this.model = options.model;
-    this.configureCapabilities(options.contextWindowTokens);
+    this.configureCapabilities(options.contextWindowTokens, options.model);
     this.apiKey = apiKey;
     this.retryConfig = options.retryConfig;
     this.onDiagnosticEvent = options.onDiagnosticEvent;
   }
 
-  getCapabilities(): ProviderCapabilities {
+  getCapabilities(model?: string): ProviderCapabilities {
     // Gemini validates assistant tool-call history against thought
     // signatures, so fabricated tool-call rounds are rejected upstream.
     return {
-      ...super.getCapabilities(),
+      ...super.getCapabilities(model),
       supportsSyntheticToolCallHistory: false,
     };
   }
@@ -574,6 +575,7 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "chat_completions");
     try {
       this.resetGeminiStreamState();
       const reader = await this.createGeminiStreamReader(request);

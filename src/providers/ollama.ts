@@ -1,6 +1,10 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import { Ollama, Message, Tool, ToolCall } from "ollama";
 import { LLMProvider, ProviderCapabilities } from "../interface.js";
-import { createProviderCapabilities } from "../internal/capabilities.js";
+import {
+  createProviderCapabilities,
+  describeModelCapabilities,
+} from "../internal/capabilities.js";
 import {
   ChatMessage,
   ChatRequest,
@@ -116,8 +120,11 @@ export class OllamaProvider implements LLMProvider {
   }
 
   // Public LLMProvider contract; callers receive providers through the factory interface.
-  getCapabilities(): ProviderCapabilities {
-    return this.capabilities;
+  getCapabilities(model?: string): ProviderCapabilities {
+    return {
+      ...this.capabilities,
+      features: describeModelCapabilities(this.name, model || this.model),
+    };
   }
 
   /**
@@ -175,6 +182,13 @@ export class OllamaProvider implements LLMProvider {
       messages,
       stream: true as const,
       ...(tools && { tools }),
+      ...(request.maxOutputTokens !== undefined && {
+        options: { num_predict: request.maxOutputTokens },
+      }),
+      ...(request.providerOptions?.provider === "ollama" &&
+        request.providerOptions.keepAlive !== undefined && {
+          keep_alive: request.providerOptions.keepAlive,
+        }),
     };
     return await withRetry(
       () => this.ollama.chat(body),
@@ -253,6 +267,7 @@ export class OllamaProvider implements LLMProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "ollama_chat");
     try {
       if (request.signal?.aborted) {
         throw new ProviderError("Request cancelled");

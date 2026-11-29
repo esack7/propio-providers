@@ -1,3 +1,4 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   ChatMessage,
   ChatRequest,
@@ -95,7 +96,7 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
     }
 
     this.model = options.model;
-    this.configureCapabilities(options.contextWindowTokens);
+    this.configureCapabilities(options.contextWindowTokens, options.model);
     this.apiKey = apiKey;
     this.accountId = accountId;
     this.retryConfig = options.retryConfig;
@@ -156,6 +157,7 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "chat_completions");
     try {
       const body = this.createChatCompletionRequestBody(request);
       const reader = await fetchOpenAiCompatibleStreamReader({

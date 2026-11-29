@@ -1,3 +1,4 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import type { ChatRequest } from "../types.js";
 import {
   ProviderError,
@@ -104,8 +105,13 @@ export class OpenAiSubscriptionProvider extends OpenAiResponsesProvider {
     );
   }
 
-  getCapabilities() {
-    return { ...super.getCapabilities(), supportsImages: false };
+  getCapabilities(model?: string) {
+    const capabilities = super.getCapabilities(model);
+    return {
+      ...capabilities,
+      features: { ...capabilities.features!, transport: "chatgpt_responses" },
+      supportsImages: false,
+    };
   }
 
   protected createRequestBody(request: ChatRequest): Record<string, unknown> {
@@ -119,6 +125,7 @@ export class OpenAiSubscriptionProvider extends OpenAiResponsesProvider {
         "ChatGPT plan access supports local function tools only.",
         "unsupported_tool",
       );
+    validateRequestOptions(request, "openai", "chatgpt_responses");
     const body = super.createRequestBody(request);
     body.input = (body.input as Record<string, unknown>[]).map((item) =>
       item.role === "system" ? { ...item, role: "developer" } : item,

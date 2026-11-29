@@ -1,3 +1,7 @@
+import {
+  validateRequestOptions,
+  requestOptionFields,
+} from "./requestOptions.js";
 import type { ProviderDiagnosticListener } from "../diagnostics.js";
 import type {
   ChatMessage,
@@ -157,10 +161,15 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
     this.onDiagnosticEvent = options.onDiagnosticEvent;
     this.profile = profile;
     this.idleTimeoutMs = options.idleTimeoutMs ?? 300000;
-    this.configureCapabilities(options.contextWindowTokens);
+    this.configureCapabilities(options.contextWindowTokens, options.model);
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(
+      request,
+      this.name === "openai-chatgpt" ? "openai" : this.name,
+      this.name === "openai-chatgpt" ? "chatgpt_responses" : "responses",
+    );
     try {
       const body = this.createRequestBody(request);
       const response = await withRetry(
@@ -200,6 +209,7 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
     const body: Record<string, unknown> = {
       model: request.model || this.model,
       input: this.messagesToInput(request.messages),
+      ...requestOptionFields(request, "responses"),
       stream: true,
       store: false,
       include: ["reasoning.encrypted_content"],

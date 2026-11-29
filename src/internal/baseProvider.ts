@@ -1,5 +1,8 @@
 import { LLMProvider, ProviderCapabilities } from "../interface.js";
-import { createProviderCapabilities } from "./capabilities.js";
+import {
+  createProviderCapabilities,
+  describeModelCapabilities,
+} from "./capabilities.js";
 import { ChatRequest, ChatStreamEvent } from "../types.js";
 import type {
   ProviderDiagnosticListener,
@@ -29,8 +32,11 @@ export abstract class BaseProvider implements LLMProvider {
   }
 
   // Public LLMProvider contract; callers receive providers through the factory interface.
-  getCapabilities(): ProviderCapabilities {
-    return this.capabilities;
+  getCapabilities(model?: string): ProviderCapabilities {
+    return {
+      ...this.capabilities,
+      features: describeModelCapabilities(this.name, model || this.model),
+    };
   }
 
   protected buildBaseRetryOptions(

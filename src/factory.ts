@@ -1,6 +1,7 @@
 import { validateOpenAiAuthConfig } from "./configValidation.js";
 import { OpenAiSubscriptionProvider } from "./providers/openaiSubscription.js";
 
+import { ProviderInvalidRequestError } from "./types.js";
 import { LLMProvider } from "./interface.js";
 import {
   ProviderConfig,
@@ -70,7 +71,7 @@ export interface ProviderRuntimeOptions {
  *   region: 'us-west-2'
  * }, 'anthropic.claude-3-5-sonnet-20241022-v2:0');
  */
-export function createProvider(
+function instantiateProvider(
   config: ProviderConfig,
   modelKey?: string,
   onDiagnosticEvent?: ProviderDiagnosticListener,
@@ -223,6 +224,73 @@ export function createProvider(
         `Unknown provider type: "${(config as any).type}". Valid providers: ollama, bedrock, openrouter, gemini, xai, cloudflare, anthropic, openai, meta`,
       );
   }
+}
+
+/** Preserve the concrete adapter while applying exact-model capability declarations. */
+export function createProvider(
+  config: ProviderConfig,
+  modelKey?: string,
+  onDiagnosticEvent?: ProviderDiagnosticListener,
+  debugLoggingEnabled = false,
+  retryConfig?: ProviderRetryConfig,
+  runtimeOptions?: ProviderRuntimeOptions,
+): LLMProvider {
+  const provider = instantiateProvider(
+    config,
+    modelKey,
+    onDiagnosticEvent,
+    debugLoggingEnabled,
+    retryConfig,
+    runtimeOptions,
+  );
+  const describe = provider.getCapabilities.bind(provider);
+  const selectedModel = modelKey || config.defaultModel;
+  // Snapshot declarations: later config mutation must not change a running provider.
+  const declarations = new Map(
+    config.models.map((model) => [model.key, { ...model.capabilities }]),
+  );
+  for (const declaration of declarations.values()) {
+    for (const [field, value] of Object.entries(declaration)) {
+      if (
+        ![
+          "toolCalling",
+          "parallelToolCalls",
+          "exposedReasoning",
+          "structuredOutput",
+        ].includes(field) ||
+        !["supported", "unsupported", "unknown"].includes(value)
+      )
+        throw new Error(
+          `Invalid model capability ${field}: expected supported, unsupported or unknown`,
+        );
+    }
+  }
+  provider.getCapabilities = (requestedModel) => {
+    const model = requestedModel || selectedModel;
+    const capabilities = describe(model);
+    return {
+      ...capabilities,
+      features: capabilities.features
+        ? { ...capabilities.features, ...declarations.get(model) }
+        : undefined,
+    };
+  };
+  const streamChat = provider.streamChat.bind(provider);
+  provider.streamChat = (request) => {
+    const features = provider.getCapabilities(
+      request.model || selectedModel,
+    ).features;
+    if (
+      request.toolChoice !== undefined &&
+      request.toolChoice !== "none" &&
+      features?.toolCalling === "unsupported"
+    )
+      throw new ProviderInvalidRequestError(
+        `Model ${request.model || selectedModel} does not support explicit toolChoice; omit it or select a tool-capable model`,
+      );
+    return streamChat(request);
+  };
+  return provider;
 }
 
 /**

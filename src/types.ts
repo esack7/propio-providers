@@ -61,7 +61,28 @@ export interface ChatTool {
 /**
  * Chat request with all information needed for LLM request
  */
+export type ToolChoice =
+  | "auto"
+  | "none"
+  | "required"
+  | { readonly name: string };
+
+/** Allowlisted extensions; never an arbitrary request body. */
+export type ProviderRequestOptions =
+  | { readonly provider: "ollama"; readonly keepAlive?: number }
+  | { readonly provider: "anthropic"; readonly temperature?: number }
+  | { readonly provider: "bedrock"; readonly temperature?: number }
+  | { readonly provider: "openai"; readonly temperature?: number }
+  | { readonly provider: "meta"; readonly temperature?: number }
+  | { readonly provider: "gemini"; readonly temperature?: number }
+  | { readonly provider: "openrouter"; readonly temperature?: number }
+  | { readonly provider: "xai"; readonly temperature?: number }
+  | { readonly provider: "cloudflare"; readonly temperature?: number };
+
 export interface ChatRequest {
+  toolChoice?: ToolChoice;
+  maxOutputTokens?: number;
+  providerOptions?: ProviderRequestOptions;
   messages: ChatMessage[];
   model: string;
   tools?: ChatTool[];

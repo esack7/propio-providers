@@ -1,3 +1,4 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   BedrockRuntimeClient,
   ConverseCommand,
@@ -51,6 +52,7 @@ export class BedrockProvider extends BaseProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "converse_stream");
     try {
       const input = this.createConverseStreamInput(request);
       const command = new ConverseStreamCommand(input);
@@ -169,7 +171,33 @@ export class BedrockProvider extends BaseProvider {
       modelId: request.model || this.model,
       messages: messages as any,
       system: systemMessage ? [{ text: systemMessage.content }] : undefined,
-      toolConfig: toolConfig as any,
+      toolConfig:
+        request.toolChoice === "none"
+          ? undefined
+          : toolConfig
+            ? ({
+                ...toolConfig,
+                ...(request.toolChoice && {
+                  toolChoice:
+                    typeof request.toolChoice === "object"
+                      ? { tool: { name: request.toolChoice.name } }
+                      : request.toolChoice === "required"
+                        ? { any: {} }
+                        : { auto: {} },
+                }),
+              } as any)
+            : undefined,
+      ...((request.maxOutputTokens !== undefined ||
+        request.providerOptions) && {
+        inferenceConfig: {
+          ...(request.maxOutputTokens !== undefined && {
+            maxTokens: request.maxOutputTokens,
+          }),
+          ...(request.providerOptions?.provider === "bedrock" && {
+            temperature: request.providerOptions.temperature,
+          }),
+        },
+      }),
     };
   }
 

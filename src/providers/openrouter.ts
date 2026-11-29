@@ -1,3 +1,4 @@
+import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   ChatRequest,
   ChatStreamEvent,
@@ -127,7 +128,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       );
     }
     this.model = options.model;
-    this.configureCapabilities(options.contextWindowTokens);
+    this.configureCapabilities(options.contextWindowTokens, options.model);
     this.apiKey = apiKey;
     this.httpReferer = options.httpReferer;
     this.xTitle = options.xTitle;
@@ -695,6 +696,15 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
       }),
       onFinalRetry: ({ attempt }) => {
         if (attempt === 0 || !request.tools?.length) return;
+        if (
+          request.toolChoice !== undefined &&
+          request.toolChoice !== "auto" &&
+          request.toolChoice !== "none"
+        ) {
+          throw new ProviderInvalidRequestError(
+            "OpenRouter cannot retry without tools while explicit toolChoice is required",
+          );
+        }
         dropTools = true;
         emitProviderRequestMutation({
           provider: this.name,
@@ -720,6 +730,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
   }
 
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "chat_completions");
     try {
       const response = await this.fetchStreamResponseWithRetry(request);
       yield* this.streamResponse(

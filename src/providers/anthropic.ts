@@ -1,3 +1,7 @@
+import {
+  validateRequestOptions,
+  requestOptionFields,
+} from "../internal/requestOptions.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { ProviderCapabilities } from "../interface.js";
 import { BaseProvider, BaseProviderOptions } from "../internal/baseProvider.js";
@@ -8,6 +12,7 @@ import {
   ChatTool,
   ChatToolCall,
   ProviderError,
+  ProviderInvalidRequestError,
   ProviderAuthenticationError,
   ProviderRateLimitError,
   ProviderModelNotFoundError,
@@ -84,6 +89,7 @@ export class AnthropicProvider extends BaseProvider {
   // streamChat is called through LLMProvider/factory references, which Fallow cannot trace here.
   // fallow-ignore-next-line complexity
   async *streamChat(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    validateRequestOptions(request, this.name, "messages");
     try {
       const model = request.model || this.model;
       // Concatenate multiple system messages rather than silently dropping all but the first.
@@ -111,9 +117,19 @@ export class AnthropicProvider extends BaseProvider {
         request.requestReasoning === true,
       );
 
+      if (
+        request.maxOutputTokens !== undefined &&
+        reasoningRequest.thinking?.type === "enabled" &&
+        request.maxOutputTokens <= reasoningRequest.thinking.budget_tokens
+      ) {
+        throw new ProviderInvalidRequestError(
+          "maxOutputTokens must exceed the Anthropic thinking budget when requestReasoning is enabled",
+        );
+      }
       const body = {
         model,
         max_tokens: reasoningRequest.maxTokens,
+        ...requestOptionFields(request, "messages"),
         system: systemContent,
         messages: messages as Anthropic.MessageParam[],
         tools: anthropicTools as Anthropic.Tool[] | undefined,

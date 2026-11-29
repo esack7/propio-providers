@@ -1,3 +1,4 @@
+import { requestOptionFields } from "./requestOptions.js";
 import type { ProviderDiagnosticListener } from "../diagnostics.js";
 import type {
   ChatMessage,
@@ -79,6 +80,7 @@ export function buildOpenAIChatCompletionRequestBody<TMessage, TTool>(options: {
   const body: Record<string, unknown> = {
     model: options.request.model || options.model,
     messages,
+    ...requestOptionFields(options.request, "chat_completions"),
     stream: true,
   };
 
