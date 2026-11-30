@@ -38,14 +38,6 @@ export interface OllamaProviderConfig extends BaseProviderConfig {
 }
 
 /**
- * Bedrock provider configuration with flat structure
- */
-export interface BedrockProviderConfig extends BaseProviderConfig {
-  type: "bedrock";
-  region?: string;
-}
-
-/**
  * OpenRouter provider configuration with flat structure
  */
 export interface OpenRouterRoutingConfig {
@@ -124,7 +116,6 @@ export interface MetaProviderConfig extends BaseProviderConfig {
  */
 export type ProviderConfig =
   | OllamaProviderConfig
-  | BedrockProviderConfig
   | OpenRouterProviderConfig
   | GeminiProviderConfig
   | XaiProviderConfig

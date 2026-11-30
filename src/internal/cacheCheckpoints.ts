@@ -5,7 +5,7 @@ import { ProviderInvalidRequestError, type ChatRequest } from "../types.js";
 export function checkpointSupport(
   provider: string,
   model: string,
-): "claude" | "nova" | "responses" | undefined {
+): "claude" | "responses" | undefined {
   if (provider === "openrouter") {
     if (model.startsWith("anthropic/"))
       return checkpointSupport(
@@ -21,16 +21,6 @@ export function checkpointSupport(
     )
   )
     return "claude";
-  if (provider !== "bedrock") return undefined;
-  const id = model.replace(/^(?:us|eu|apac|global)\./, "");
-  if (
-    /^anthropic\.claude-(?:(?:sonnet|opus|haiku)-5-5|(?:sonnet|opus)-5|opus-4-(?:7|8)|(?:fable|mythos)-5(?:-[12])?|sonnet-4-6|opus-4-6-v1|opus-4-1-20250805-v1:0|sonnet-4-20250514-v1:0|opus-4-20250514-v1:0|(?:sonnet-4-5-20250929|opus-4-5-20251101|haiku-4-5-20251001)-v1:0)$/.test(
-      id,
-    )
-  )
-    return "claude";
-  if (/^amazon\.nova-(?:(?:micro|lite|pro)-v1:0|2-lite-v1:0)$/.test(id))
-    return "nova";
   return undefined;
 }
 
@@ -75,6 +65,4 @@ export function validateCacheCheckpoint(
     fail(
       "Responses breakpoints do not accept ttl; use providerOptions.promptCacheOptions.ttl",
     );
-  if (support === "nova" && boundary.ttl === "1h")
-    fail("Nova supports only the default 5m TTL");
 }

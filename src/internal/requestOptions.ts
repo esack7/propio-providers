@@ -7,7 +7,6 @@ export type RequestTransport =
   | "chat_completions"
   | "responses"
   | "messages"
-  | "converse_stream"
   | "ollama_chat"
   | "chatgpt_responses";
 
@@ -51,10 +50,6 @@ function validateToolChoice(
     fail("toolChoice requires request.tools");
   if (["ollama_chat", "chatgpt_responses"].includes(transport))
     fail(`explicit toolChoice is not supported on ${transport}; omit it`);
-  if (transport === "converse_stream" && choice === "none")
-    fail(
-      "toolChoice none is not supported by Bedrock Converse; omit it or select another provider",
-    );
   validateForcedToolChoice(request, transport, fail);
 }
 
@@ -183,7 +178,7 @@ function validateOptionNumber(
 }
 
 function temperatureUpper(provider: string): number {
-  return ["anthropic", "bedrock"].includes(provider) ? 1 : 2;
+  return provider === "anthropic" ? 1 : 2;
 }
 
 export function requestOptionFields(

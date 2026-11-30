@@ -288,7 +288,7 @@ describe("Configuration File Helpers", () => {
           },
           {
             name: "ollama", // duplicate
-            type: "bedrock",
+            type: "anthropic",
             models: [
               { name: "Claude", key: "claude", contextWindowTokens: 128_000 },
             ],
@@ -458,17 +458,16 @@ describe("Configuration File Helpers", () => {
             host: "http://localhost:11434",
           },
           {
-            name: "bedrock",
-            type: "bedrock",
+            name: "anthropic",
+            type: "anthropic",
             models: [
               {
                 name: "Claude 3.5",
-                key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
+                key: "claude-sonnet-4-6",
                 contextWindowTokens: 128_000,
               },
             ],
-            defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            region: "us-west-2",
+            defaultModel: "claude-sonnet-4-6",
           },
         ],
       };
@@ -478,7 +477,7 @@ describe("Configuration File Helpers", () => {
       expect(loaded.default).toBe("ollama");
       expect(loaded.providers).toHaveLength(2);
       expect(loaded.providers[0].type).toBe("ollama");
-      expect(loaded.providers[1].type).toBe("bedrock");
+      expect(loaded.providers[1].type).toBe("anthropic");
     });
   });
 

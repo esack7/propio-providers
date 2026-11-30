@@ -1,8 +1,20 @@
 # @propio-ai/providers
 
-Provider adapters for LLM APIs with a unified streaming chat interface. Supports Anthropic (Claude), AWS Bedrock, Ollama, OpenRouter, OpenAI, Meta Model API, Google Gemini, xAI (Grok), and Cloudflare Workers AI.
+Provider adapters for LLM APIs with a unified streaming chat interface. Supports Anthropic (Claude), Ollama, OpenRouter, OpenAI, Meta Model API, Google Gemini, xAI (Grok), and Cloudflare Workers AI.
 
 Extracted from [propio-agent](https://github.com/esack7/propio-agent), which uses it as its provider layer.
+
+## Bedrock removal and migration
+
+Bedrock support and the AWS SDK runtime dependency have been removed. Existing
+`type: "bedrock"` entries fail with an actionable error before provider construction
+or network requests, including when they are not the default. Remove the entry
+and update the default selection, or explicitly configure a supported provider
+such as Anthropic with its own credentials and model IDs. There is no automatic
+credential, model or billing fallback. AWS access was declined and no Bedrock live
+validation passed. Historical receipts remain pinned to their original commits.
+Future reintroduction from Git history requires a separately scoped provider spec
+and live acceptance. This change does not alter private configuration or AWS resources.
 
 ## Install
 
@@ -142,8 +154,7 @@ another model's declarations. Existing model lists require no changes.
 `ChatRequest.toolChoice` accepts `auto`, `none`, `required`, or `{ name: "lookup" }`.
 Named choices must reference a tool in `request.tools`. `maxOutputTokens` accepts a
 positive safe integer. Omission preserves each adapter's defaults. These map to
-native Messages, Converse, Responses, Chat Completions, and Ollama output controls.
-Bedrock Converse rejects explicit `none` because its API has no such choice.
+native Messages, Responses, Chat Completions, and Ollama output controls.
 OpenAI-style requests omit tool choice when no tools are sent, including
 OpenRouter retries that remove tools. Ollama has no explicit tool-choice control; ChatGPT plan access rejects both
 explicit tool choice and output limits pending transport verification. Anthropic
@@ -154,7 +165,7 @@ required or named choice was requested.
 `providerOptions` is a discriminated, allowlisted extension, for example
 `{ provider: "ollama", keepAlive: 300 }` (seconds of model residency, not a cache
 checkpoint) or `{ provider: "anthropic", temperature: 0.5 }`. Other API adapters
-accept their own discriminator and `temperature` (0–1 for Bedrock/Anthropic,
+accept their own discriminator and `temperature` (0–1 for Anthropic,
 0–2 otherwise), subject to model restrictions. Original GPT-5 and o1/o3/o4 reasoning models and
 Anthropic thinking reject temperature; model names outside those documented
 restrictions retain normal temperature forwarding. ChatGPT plan access rejects extensions.
@@ -169,27 +180,20 @@ not claimed by this slice.
 last stable system message (index among system messages). Put runtime facts in
 later system messages; all instructions remain visible. Legacy consumers still
 receive ordinary text messages. Omission preserves uncached request defaults.
-Bedrock sends all nonempty system messages in order even without a checkpoint.
-Empty non-boundary system blocks are omitted on both native checkpoint paths;
-checkpoint indices still refer to the original system-message list.
-Anthropic sends block-level ephemeral `cache_control`; Bedrock sends one native
-`cachePoint` after that block. Tools precede system content in the cached prefix;
+Empty non-boundary system blocks are omitted; checkpoint indices still refer to the original system-message list.
+Anthropic sends block-level ephemeral `cache_control`. Tools precede system content in the cached prefix;
 changing tools or earlier instructions invalidates reuse. This does not enable
 top-level automatic placement, which would move with conversation history.
 
 Eligibility is deliberately bounded to the model IDs in the adapter capability
-resolver. Unknown models reject explicit checkpoints before I/O. Bedrock Nova
-Micro/Lite/Pro v1 and Nova 2 Lite support default five-minute checkpoints; one-hour
-TTL is rejected. Listed Claude models support five-minute and one-hour TTLs.
-Bedrock availability still depends on the selected region/inference profile.
+resolver. Unknown models reject explicit checkpoints before I/O. Listed Claude models support five-minute and one-hour TTLs.
 The single checkpoint stays below the four-checkpoint limit. Minimum prefix
 lengths vary by model (typically 1,024–4,096 tokens); shorter requests may succeed
-without caching. Nova has a 20K cache limit and implicit reuse may have no counters.
+without caching.
 Native read/write counters retain missing, zero and positive values in tracing;
 cache categories must not be added to provider totals. Fixture coverage is
 experimental evidence; live acceptance remains pending. See the
-[Anthropic caching guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
-and [Bedrock caching guide](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html).
+[Anthropic caching guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
 
 ### Responses prompt caching
 
@@ -309,7 +313,6 @@ Usage records keep input, output, cache-read, cache-write, reasoning, and total 
 | Adapter    | Trace availability                                                                                                         |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Anthropic  | Message ID, actual model, cumulative input/output/cache/thinking usage, raw stop reason                                    |
-| Bedrock    | AWS request ID, cumulative input/output/cache usage, raw stop reason; no separately returned actual model                  |
 | Ollama     | Actual model and final prompt/evaluation counts; no upstream request ID                                                    |
 | OpenRouter | Response ID, routed model/upstream provider, cumulative usage and reported charge, raw stop reason, tools-removal mutation |
 | OpenAI     | Responses ID/model, cumulative input/output/cache/reasoning usage, raw response status                                     |
@@ -386,21 +389,20 @@ Text is supported; images and hosted tools are explicitly rejected pending verif
 
 All rows are **experimental**: credential-free request/usage fixtures are evidence
 of serialization only. No live model/account/region combination is verified here.
-`adapterCacheMatrix.test.ts` constructs all ten modes through the public factory.
+`adapterCacheMatrix.test.ts` constructs all nine modes through the public factory.
 Unknown models remain usable; unknown capability values require ordinary defaults.
 
-| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility                                                       | Status / evidence                           |
-| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------- |
-| Anthropic Messages         | Bounded Claude IDs, including 5.5 and Opus 4.1                | Stable checkpoint, 5m/1h                   | Reported reads/writes                                                  | Experimental; credential-free fixtures only |
-| Bedrock ConverseStream     | Listed Claude and Nova IDs; region/profile dependent          | Checkpoint; Nova 5m only                   | Explicit reads/writes when returned; Nova implicit reuse can omit both | Experimental; credential-free fixtures only |
-| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown            | Experimental; credential-free fixtures only |
-| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned            | Experimental; credential-free fixtures only |
-| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
-| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
-| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown                          | Experimental; credential-free fixtures only |
-| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                            | Experimental; credential-free fixtures only |
-| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
-| Cloudflare Workers AI chat | Three listed eligible model IDs                               | sessionAffinity header                     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
+| Adapter / transport        | Selected model conditions                                     | Cache request controls                     | Usage visibility                                            | Status / evidence                           |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------- |
+| Anthropic Messages         | Bounded Claude IDs, including 5.5 and Opus 4.1                | Stable checkpoint, 5m/1h                   | Reported reads/writes                                       | Experimental; credential-free fixtures only |
+| Ollama chat                | Server/model dependent prefix reuse                           | No cache control; keepAlive is residency   | prompt_eval_count is evaluation, cache reads/writes unknown | Experimental; credential-free fixtures only |
+| OpenAI API Responses       | Recognized Responses families; generation restrictions above  | Key, retention or cache options/checkpoint | Reads; writes on explicit-capable generations when returned | Experimental; credential-free fixtures only |
+| OpenAI ChatGPT Responses   | Selected account/model                                        | Optional controls unverified, rejected     | Returned reads; writes unknown                              | Experimental; credential-free fixtures only |
+| Meta Responses             | Recognized Muse models                                        | Key, retention                             | Returned reads; writes unknown                              | Experimental; credential-free fixtures only |
+| Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown               | Experimental; credential-free fixtures only |
+| OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                 | Experimental; credential-free fixtures only |
+| xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                              | Experimental; credential-free fixtures only |
+| Cloudflare Workers AI chat | Three listed eligible model IDs                               | sessionAffinity header                     | Returned reads; writes unknown                              | Experimental; credential-free fixtures only |
 
 Explicit Ollama `host` takes precedence over ambient `OLLAMA_HOST` and is preserved
 verbatim even with `IS_SANDBOX=true`. Omitted hosts retain ambient and sandbox defaults.
@@ -411,14 +413,13 @@ agent adoption, update the sandbox configuration/host resolution to select a
 container-reachable explicit endpoint (or omit host and use OLLAMA_HOST).
 
 The bounded native checkpoint list is intentionally conservative. The linked
-Anthropic and AWS guides were checked on 2026-11-28: the resolver includes
+Anthropic guide was checked on 2026-11-28: the resolver includes
 Opus/Sonnet/Haiku 5.5, Opus/Sonnet 5, Opus 4.7/4.8 and Fable/Mythos 5 variants.
 These are documented eligibility assertions, not live availability verification. Opus 4.1 and
 original Claude 4 IDs describe historical support, not current availability on
 Anthropic-operated platforms; consult the linked Anthropic guide for retirement
 and current models. New model families require resolver evidence before controls
-are accepted. Bedrock explicit Nova counters and implicit Nova counter absence
-are distinct: never infer a zero from omitted metadata.
+are accepted. Never infer a zero from omitted metadata.
 
 For an explicitly selected API configuration and model, build then run
 `npm run probe:cache -- /private/path/provider.json exact-model-id [prefix-tokens]`.
@@ -426,22 +427,18 @@ The optional synthetic prefix size defaults to approximately 4096 tokens (repeat
 is bounded by configured context and 16000 tokens, and must be adjusted for actual
 model tokenization/minimums. Eligible checkpoint paths set a stable checkpoint.
 The probe performs two paid requests with a synthetic prefix and prints only usage
-records. It uses the supplied credential/region/endpoint selection without account
+records. It uses the supplied credential/endpoint selection without account
 discovery. Plan mode requires the application's credential source and is rejected.
 This prefix probe does not establish live tool-turn or agent /usage acceptance;
 those gates remain pending. Do not store credentials or raw config in receipts.
 
-## License
-
-MIT
-
 ### Phase 9 offline evidence gate
 
-The coverage-evidence slice covers exactly nine non-Bedrock access modes and
+The default live gate covers exactly nine supported access modes and
 paired scripted/real-model outcomes. Run its offline gates with:
 
 ```sh
-node scripts/verify-phase9-evidence.mjs live-non-bedrock ../../evidence/coverage-evidence/manifest.json
+node scripts/verify-phase9-evidence.mjs live /path/to/current-candidate/manifest.json
 node scripts/verify-phase9-evidence.mjs eval ../../evidence/coverage-evidence/manifest.json
 ```
 
@@ -451,15 +448,14 @@ and reports live in the tracked meta-repo evidence directory outside this source
 worktree. Historical receipts retain their original pins and cannot verify a newer
 candidate. No account discovery or paid requests occur in these gates.
 
-The scoped manifest must set `scope: "non-bedrock"` and
-`deferred: { bedrock: { slice: "bedrock-validation", reason: "AWS access pending" } }`.
-It must contain exactly the nine modes below other than Bedrock, without duplicates
-or extra rows. Bedrock live validation is deferred to the separate
-`bedrock-validation` slice; do not resume AWS probes automatically. Whole-spec
-acceptance remains incomplete until that slice passes. The default `live` gate
-still requires all ten modes and rejects this partial manifest. The future
-`live-bedrock` gate requires `scope: "bedrock"` and exactly one Bedrock row,
-retaining the same commit, region, tool-turn, usage and digest checks.
+The default `live` gate requires exactly the nine modes listed below, without
+missing, duplicate or unsupported rows. `live-bedrock` is retired and fails with
+migration guidance. `live-non-bedrock` remains available solely to read immutable
+earlier acceptance records: it retains the original `scope: "non-bedrock"` and
+`deferred.bedrock` requirements and historical deferral output. It does not
+recertify those receipts for the removal commit. Whole-spec acceptance still
+requires the removal and subsequent agent adoption slices. No Bedrock live
+validation passed; future reintroduction requires a separate provider spec.
 The CLI default manifest remains `evidence/phase9/manifest.json`; its empty lists
 intentionally fail. All matrix rows remain experimental until exact-candidate
 evidence is accepted for the selected model and transport.
@@ -476,10 +472,8 @@ Each live artifact wraps the integrated agent `runCacheUsageProbe` receipt as
 `receipt`, with `kind: "real-model"`, `mode`, `providersCommit`, exact `model`,
 SHA-256 `configurationIdentity` (sanitized configuration), `authMode`, and
 `counterVisibility: "observable" | "unavailable"`. Required modes are
-`anthropic`, `bedrock`, `ollama`, `openrouter`, `openai-api`, `openai-plan`,
-`meta`, `gemini`, `xai`, and `cloudflare`. Auth modes are `api-key`, `aws`
-(Bedrock), `none` (Ollama), or `chatgpt` (plan). Record Bedrock `region` from
-the explicitly selected configuration; never guess it from a model ID.
+`anthropic`, `ollama`, `openrouter`, `openai-api`, `openai-plan`,
+`meta`, `gemini`, `xai`, and `cloudflare`. Auth modes are `api-key`, `none` (Ollama), or `chatgpt` (plan).
 Keep account names, tokens, raw config and prompts out of artifacts.
 
 For the probe's fresh disposable session, include
@@ -568,5 +562,9 @@ exact-candidate live receipts. Selected-account diagnosis on Gemini 3.8 Flash an
 Cloudflare DeepSeek V4.1 Flash 1017 led to the usage-request and prepaid gateway
 repairs above; successful historical observations do not certify a newer commit.
 The coverage-evidence gate requires fresh integrated tool-turn and session receipts
-for all nine non-Bedrock modes, plus both outcome comparisons. Bedrock remains
-experimental and deferred separately; the full ten-mode gate stays strict.
+for all nine supported modes, plus both outcome comparisons. Historical observations
+retain their original pins; no new live observations are claimed by removal.
+
+## License
+
+MIT

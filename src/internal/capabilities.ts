@@ -56,7 +56,7 @@ function describePromptCaching(
   const responses = responsesCacheSupport(provider, model);
   if (responses.automatic || provider === "openai-chatgpt")
     return describeResponsesCaching(responses);
-  return describeCheckpointCaching(provider, checkpoint);
+  return describeCheckpointCaching(checkpoint);
 }
 
 function describeResponsesCaching(
@@ -80,18 +80,12 @@ function describeResponsesCaching(
 }
 
 function describeCheckpointCaching(
-  provider: string,
   checkpoint: ReturnType<typeof checkpointSupport>,
 ): ModelCapabilities["promptCaching"] {
   const counters = checkpoint ? "supported" : "unknown";
   return {
     support: checkpoint ? "supported" : "unknown",
-    mechanisms:
-      checkpoint === "nova"
-        ? ["implicit", "checkpoint"]
-        : checkpoint
-          ? ["checkpoint"]
-          : [],
+    mechanisms: checkpoint ? ["checkpoint"] : [],
     controls: checkpoint ? ["cacheCheckpoint"] : [],
     readTokens: counters,
     writeTokens: counters,
@@ -113,7 +107,6 @@ function describeRequestControls(
 
 const providerTransports: Record<string, string> = {
   anthropic: "messages",
-  bedrock: "converse_stream",
   ollama: "ollama_chat",
   "openai-chatgpt": "chatgpt_responses",
   openai: "responses",

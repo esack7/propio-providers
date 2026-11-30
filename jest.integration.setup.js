@@ -9,7 +9,6 @@ dotenv.config({ path: path.join(__dirname, ".env"), quiet: true });
 const KNOWN_PROVIDERS = [
   "cloudflare",
   "anthropic",
-  "bedrock",
   "ollama",
   "openrouter",
   "gemini",

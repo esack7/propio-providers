@@ -46,6 +46,10 @@ export function validateProvidersConfig(config: unknown): ProvidersConfig {
     );
   }
 
+  if (Array.isArray(candidate.providers))
+    for (const provider of candidate.providers)
+      rejectRemovedProvider(provider?.type);
+
   // Validate that default references an existing provider
   const defaultProviderExists = candidate.providers.some(
     (p: any) => p.name === candidate.default,
@@ -361,4 +365,12 @@ export function validateModelCapabilities(value: unknown): void {
         `Invalid model capabilities.${field}: expected a recognized field with supported, unsupported or unknown value`,
       );
   }
+}
+
+/** Reject retired configuration before model resolution or provider construction. */
+export function rejectRemovedProvider(type: unknown): void {
+  if (type === "bedrock")
+    throw new Error(
+      'Bedrock provider support has been removed. Remove the type: "bedrock" entry or explicitly select a supported provider (for example, anthropic); credentials and billing are not migrated automatically.',
+    );
 }

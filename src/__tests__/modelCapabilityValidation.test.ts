@@ -35,9 +35,7 @@ test.each(["opus", "sonnet", "haiku"])(
     expect(checkpointSupport("anthropic", `claude-${family}-5-5`)).toBe(
       "claude",
     );
-    expect(
-      checkpointSupport("bedrock", `global.anthropic.claude-${family}-5-5`),
-    ).toBe("claude");
+
     expect(
       checkpointSupport("anthropic", `claude-${family}-6`),
     ).toBeUndefined();

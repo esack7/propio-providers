@@ -6,7 +6,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const requiredModes = [
   "anthropic",
-  "bedrock",
+  "ollama",
+  "openrouter",
+  "openai-api",
+  "openai-plan",
+  "meta",
+  "gemini",
+  "xai",
+  "cloudflare",
+];
+// Immutable mode set for earlier scoped acceptance records.
+const historicalNonBedrockModes = [
+  "anthropic",
   "ollama",
   "openrouter",
   "openai-api",
@@ -59,17 +70,14 @@ function readMeasurement(value, label) {
 export function validateLive(manifest, records) {
   validateLiveModes(manifest, records, requiredModes);
 }
+/** Historical acceptance only: retain the original scoped manifest contract. */
 export function validateLiveNonBedrock(manifest, records) {
   requireEvidence(
     manifest.scope === "non-bedrock",
     "non-bedrock scope required",
   );
   validateBedrockDeferral(manifest.deferred);
-  validateLiveModes(
-    manifest,
-    records,
-    requiredModes.filter((mode) => mode !== "bedrock"),
-  );
+  validateLiveModes(manifest, records, historicalNonBedrockModes);
 }
 function validateBedrockDeferral(deferred) {
   const message =
@@ -79,16 +87,20 @@ function validateBedrockDeferral(deferred) {
   const reason = deferred.bedrock.reason;
   requireEvidence(typeof reason === "string" && reason.trim(), message);
 }
-export function validateLiveBedrock(manifest, records) {
-  requireEvidence(manifest.scope === "bedrock", "bedrock scope required");
-  validateLiveModes(manifest, records, ["bedrock"]);
-  requireEvidence(
-    records[0].counterVisibility === "observable",
-    "bedrock: positive observable cache read required",
+export function validateLiveBedrock() {
+  throw new Error(
+    "Bedrock support was removed; live-bedrock is retired. Use live for the nine supported modes. Future reintroduction requires separate acceptance.",
   );
 }
 function validateLiveModes(manifest, records, expectedModes) {
   requireEvidence(manifest.version === 1, "unsupported manifest version");
+  const unsupportedModes = records.filter(
+    (record) => !expectedModes.includes(record.mode),
+  );
+  requireEvidence(
+    unsupportedModes.length === 0,
+    `unsupported adapter modes: ${unsupportedModes.map((record) => record.mode).join(", ")}`,
+  );
   requireEvidence(
     records.length === expectedModes.length,
     `missing required adapter modes: ${expectedModes.filter((mode) => !records.some((record) => record.mode === mode)).join(", ")}`,
@@ -128,14 +140,8 @@ function validateLiveIdentity(manifest, record, r, label) {
 function validateLiveAuth(record, label) {
   requireEvidence(
     record.authMode ===
-      ({ "openai-plan": "chatgpt", bedrock: "aws", ollama: "none" }[label] ??
-        "api-key"),
+      ({ "openai-plan": "chatgpt", ollama: "none" }[label] ?? "api-key"),
     `${label}: incorrect auth mode`,
-  );
-  requireEvidence(
-    label !== "bedrock" ||
-      /^[a-z]{2}(?:-gov)?-[a-z]+-\d$/.test(record.region ?? ""),
-    "bedrock: explicit region required",
   );
 }
 function validateLiveDate(manifest, r, label) {
@@ -402,7 +408,7 @@ function validateEvalAuth(pair) {
         ? "openai-plan"
         : "openai-api"
       : provider.type;
-  validateLiveAuth({ authMode: pair.authMode, region: provider.region }, mode);
+  validateLiveAuth({ authMode: pair.authMode }, mode);
 }
 function selectedLiveModel(settings) {
   if (!Array.isArray(settings?.providers)) return false;
@@ -466,6 +472,7 @@ function main() {
     Object.hasOwn(evidenceValidators, mode),
     "Usage: verify-phase9-evidence.mjs live|live-non-bedrock|live-bedrock|eval [manifest.json]",
   );
+  if (mode === "live-bedrock") validateLiveBedrock();
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   const refs = manifest[mode === "eval" ? "eval" : "live"];
   requireEvidence(Array.isArray(refs), `${mode}: evidence references missing`);

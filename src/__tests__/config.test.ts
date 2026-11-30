@@ -2,7 +2,6 @@ import {
   Model,
   ProviderConfig,
   OllamaProviderConfig,
-  BedrockProviderConfig,
   OpenRouterProviderConfig,
   GeminiProviderConfig,
   CloudflareProviderConfig,
@@ -64,47 +63,6 @@ describe("Configuration Types (New Structure)", () => {
     });
   });
 
-  describe("BedrockProviderConfig", () => {
-    it("should define bedrock provider with flat structure", () => {
-      const config: BedrockProviderConfig = {
-        name: "bedrock-provider",
-        type: "bedrock",
-        models: [
-          {
-            name: "Claude 3.5 Sonnet",
-            key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            contextWindowTokens: 128_000,
-          },
-        ],
-        defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-        region: "us-west-2",
-      };
-      expect(config.name).toBe("bedrock-provider");
-      expect(config.type).toBe("bedrock");
-      expect(config.region).toBe("us-west-2");
-      expect(config.defaultModel).toBe(
-        "anthropic.claude-3-5-sonnet-20241022-v2:0",
-      );
-      expect(config.models).toHaveLength(1);
-    });
-
-    it("should have optional region field", () => {
-      const config: BedrockProviderConfig = {
-        name: "bedrock-provider",
-        type: "bedrock",
-        models: [
-          {
-            name: "Claude 3.5 Sonnet",
-            key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            contextWindowTokens: 128_000,
-          },
-        ],
-        defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-      };
-      expect(config.region).toBeUndefined();
-    });
-  });
-
   describe("ProviderConfig union type", () => {
     it("should accept OllamaProviderConfig", () => {
       const config: ProviderConfig = {
@@ -116,14 +74,14 @@ describe("Configuration Types (New Structure)", () => {
       expect(config.type).toBe("ollama");
     });
 
-    it("should accept BedrockProviderConfig", () => {
+    it("should accept AnthropicProviderConfig", () => {
       const config: ProviderConfig = {
-        name: "bedrock",
-        type: "bedrock",
+        name: "anthropic",
+        type: "anthropic",
         models: [{ name: "Model", key: "model", contextWindowTokens: 128_000 }],
         defaultModel: "model",
       };
-      expect(config.type).toBe("bedrock");
+      expect(config.type).toBe("anthropic");
     });
 
     it("should accept OpenRouterProviderConfig", () => {
@@ -295,17 +253,16 @@ describe("Configuration Types (New Structure)", () => {
             host: "http://localhost:11434",
           },
           {
-            name: "bedrock",
-            type: "bedrock",
+            name: "secondary-anthropic",
+            type: "anthropic",
             models: [
               {
                 name: "Claude 3.5",
-                key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
+                key: "claude-sonnet-4-6",
                 contextWindowTokens: 128_000,
               },
             ],
-            defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            region: "us-west-2",
+            defaultModel: "claude-sonnet-4-6",
           },
           {
             name: "anthropic",
@@ -325,7 +282,7 @@ describe("Configuration Types (New Structure)", () => {
       expect(config.default).toBe("local-ollama");
       expect(config.providers).toHaveLength(3);
       expect(config.providers[0].type).toBe("ollama");
-      expect(config.providers[1].type).toBe("bedrock");
+      expect(config.providers[1].type).toBe("anthropic");
       expect(config.providers[2].type).toBe("anthropic");
     });
 

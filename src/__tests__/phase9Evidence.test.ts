@@ -14,7 +14,6 @@ const manifest = {
 };
 const modes = [
   "anthropic",
-  "bedrock",
   "ollama",
   "openrouter",
   "openai-api",
@@ -38,12 +37,9 @@ function liveRecords() {
     authMode:
       mode === "openai-plan"
         ? "chatgpt"
-        : mode === "bedrock"
-          ? "aws"
-          : mode === "ollama"
-            ? "none"
-            : "api-key",
-    region: "us-east-1",
+        : mode === "ollama"
+          ? "none"
+          : "api-key",
     counterVisibility: "observable",
     sessionUsageDelta: { sessionId: "s", before: 0, after: 12, read: 12 },
     receipt: {
@@ -95,7 +91,7 @@ function rejected(mode: string, records: unknown, message: RegExp) {
   expect(result.status).not.toBe(0);
   expect(result.stderr).toMatch(message);
 }
-test("requires all nine providers and separate plan mode", () => {
+test("requires all eight providers and separate plan mode", () => {
   expect(validate("live", liveRecords()).status).toBe(0);
   rejected("live", liveRecords().slice(1), /missing required/);
   const rows = liveRecords();
@@ -145,13 +141,6 @@ test.each([
     /auth mode/,
   ],
   [
-    "missing region",
-    (r: ReturnType<typeof liveRecords>) => {
-      r[1].region = "";
-    },
-    /region required/,
-  ],
-  [
     "prefix only",
     (r: ReturnType<typeof liveRecords>) => {
       r[0].receipt.toolExecutions = 0;
@@ -182,7 +171,7 @@ test.each([
   [
     "missing upstream",
     (r: ReturnType<typeof liveRecords>) => {
-      r[3].receipt.routes = [];
+      r.find((row) => row.mode === "openrouter")!.receipt.routes = [];
     },
     /upstream required/,
   ],
@@ -281,7 +270,7 @@ test("rejects absent delta, schedule and configuration with evidence diagnostics
 });
 test("endpoint limitations preserve unknown rather than accepting a reported zero", () => {
   const rows = JSON.parse(JSON.stringify(liveRecords()));
-  const row = rows[2];
+  const row = rows.find((record: { mode: string }) => record.mode === "ollama");
   row.counterVisibility = "unavailable";
   row.endpointLimitation =
     "Ollama exposes evaluation counts, no cache-read counter";
@@ -368,7 +357,7 @@ test("accepts the sanitized runReport live configuration shape", () => {
   expect(validate("eval", pairs).status).toBe(0);
 });
 
-test("eval auth and Bedrock region match the explicitly selected configuration", () => {
+test("eval auth matches the selected configuration and retired providers are rejected", () => {
   const pairs = JSON.parse(JSON.stringify(evalPairs()));
   pairs[1].authMode = "chatgpt";
   rejected("eval", pairs, /incorrect auth mode/);
@@ -376,11 +365,7 @@ test("eval auth and Bedrock region match the explicitly selected configuration",
   for (const report of [pairs[1].baseline, pairs[1].candidate]) {
     report.configuration.effective.settings.providers[0].type = "bedrock";
   }
-  rejected("eval", pairs, /explicit region required/);
-  for (const report of [pairs[1].baseline, pairs[1].candidate]) {
-    report.configuration.effective.settings.providers[0].region = "us-east-1";
-  }
-  expect(validate("eval", pairs).status).toBe(0);
+  rejected("eval", pairs, /cannot satisfy real-model comparison/);
 });
 
 const scopedManifest = (scope: string) => ({
@@ -390,7 +375,7 @@ const scopedManifest = (scope: string) => ({
     bedrock: { slice: "bedrock-validation", reason: "AWS quota pending" },
   },
 });
-test.each(["non-bedrock", "bedrock"])(
+test.each(["non-bedrock"])(
   "scoped %s gate preserves receipt checks",
   (scope) => {
     const mode = `live-${scope}`;
@@ -427,10 +412,10 @@ test.each(["non-bedrock", "bedrock"])(
     }
   },
 );
-test("non-Bedrock deferral is mandatory and cannot pass the full gate", () => {
-  const rows = liveRecords().filter((r) => r.mode !== "bedrock");
+test("historical non-Bedrock deferral is mandatory; supported full gate accepts nine modes", () => {
+  const rows = liveRecords();
   const pins = scopedManifest("non-bedrock");
-  expect(validate("live", rows, pins).status).not.toBe(0);
+  expect(validate("live", rows, pins).status).toBe(0);
   for (const deferred of [
     undefined,
     {},
@@ -447,7 +432,7 @@ test("non-Bedrock deferral is mandatory and cannot pass the full gate", () => {
 test("scoped CLI loads digest-checked live references and describes its limited acceptance", () => {
   const root = mkdtempSync(join(tmpdir(), "phase9-scope-"));
   try {
-    const rows = liveRecords().filter((r) => r.mode !== "bedrock");
+    const rows = liveRecords();
     const live = rows.map((row, i) => {
       const bytes = JSON.stringify(row);
       const path = `${i}.json`;
@@ -470,10 +455,41 @@ test("scoped CLI loads digest-checked live references and describes its limited 
     expect(accepted.stdout).toMatch(
       /nine non-Bedrock modes accepted; Bedrock remains deferred/,
     );
-    expect(run("live").status).not.toBe(0);
+    expect(run("live").status).toBe(0);
     writeFileSync(join(root, live[0].path), "{}");
     expect(run("live-non-bedrock").stderr).toMatch(/artifact digest mismatch/);
+    expect(run("live").stderr).toMatch(/artifact digest mismatch/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("retired Bedrock-only gate fails actionably", () => {
+  const cli = spawnSync(
+    process.execPath,
+    [
+      "scripts/verify-phase9-evidence.mjs",
+      "live-bedrock",
+      "/nonexistent/manifest.json",
+    ],
+    { encoding: "utf8" },
+  );
+  expect(cli.status).not.toBe(0);
+  expect(cli.stderr).toMatch(/removed.*retired/);
+  expect(cli.stderr).not.toMatch(/ENOENT/);
+  expect(validate("live-bedrock", [], manifest).stderr).toMatch(
+    /removed.*retired/,
+  );
+});
+test("supported gate rejects retired and unknown modes", () => {
+  for (const mode of ["bedrock", "unsupported"]) {
+    const rows = liveRecords();
+    rows[0].mode = mode;
+    rejected("live", rows, /unsupported adapter modes/);
+    rejected(
+      "live",
+      [...liveRecords(), { ...rows[0], mode }],
+      /unsupported adapter modes/,
+    );
   }
 });

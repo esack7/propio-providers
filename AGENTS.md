@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Project Overview
 
-`@propio-ai/providers` is an ESM-only TypeScript package that exposes provider adapters for LLM APIs behind a unified streaming chat interface. It supports providers such as Anthropic, AWS Bedrock, Ollama, OpenRouter, Gemini, xAI, and Cloudflare Workers AI.
+`@propio-ai/providers` is an ESM-only TypeScript package that exposes provider adapters for LLM APIs behind a unified streaming chat interface. It supports providers such as Anthropic, Ollama, OpenRouter, Gemini, xAI, and Cloudflare Workers AI.
 
 The public surface is exported from `src/index.ts` and built to `dist/`.
 

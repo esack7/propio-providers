@@ -4,7 +4,6 @@ import type { ChatRequest } from "../types.js";
 export const KNOWN_INTEGRATION_PROVIDERS = [
   "cloudflare",
   "anthropic",
-  "bedrock",
   "ollama",
   "openrouter",
   "gemini",
