@@ -57,15 +57,46 @@ function readMeasurement(value, label) {
   return { n, completeness };
 }
 export function validateLive(manifest, records) {
+  validateLiveModes(manifest, records, requiredModes);
+}
+export function validateLiveNonBedrock(manifest, records) {
+  requireEvidence(
+    manifest.scope === "non-bedrock",
+    "non-bedrock scope required",
+  );
+  const deferred = manifest.deferred;
+  requireEvidence(
+    deferred &&
+      Object.keys(deferred).length === 1 &&
+      deferred.bedrock?.slice === "bedrock-validation" &&
+      typeof deferred.bedrock.reason === "string" &&
+      deferred.bedrock.reason.trim(),
+    "bedrock-validation named deferral and nonempty reason required",
+  );
+  validateLiveModes(
+    manifest,
+    records,
+    requiredModes.filter((mode) => mode !== "bedrock"),
+  );
+}
+export function validateLiveBedrock(manifest, records) {
+  requireEvidence(manifest.scope === "bedrock", "bedrock scope required");
+  validateLiveModes(manifest, records, ["bedrock"]);
+  requireEvidence(
+    records[0].counterVisibility === "observable",
+    "bedrock: positive observable cache read required",
+  );
+}
+function validateLiveModes(manifest, records, expectedModes) {
   requireEvidence(manifest.version === 1, "unsupported manifest version");
   requireEvidence(
-    records.length === requiredModes.length,
-    `missing required adapter modes: ${requiredModes.filter((mode) => !records.some((record) => record.mode === mode)).join(", ")}`,
+    records.length === expectedModes.length,
+    `missing required adapter modes: ${expectedModes.filter((mode) => !records.some((record) => record.mode === mode)).join(", ")}`,
   );
   const modes = records.map((r) => r.mode);
   requireEvidence(
     new Set(modes).size === modes.length &&
-      requiredModes.every((m) => modes.includes(m)),
+      expectedModes.every((m) => modes.includes(m)),
     "missing or duplicate required adapter mode",
   );
   for (const record of records) validateLiveRecord(manifest, record);
@@ -132,6 +163,15 @@ function validateRequestPair(record, r, label) {
     `${label}: two requests required`,
   );
   validateAttemptIdentities(attempts, record, label);
+  const secondStart = attempts.findIndex(
+    (attempt) => attempt.requestId !== attempts[0].requestId,
+  );
+  requireEvidence(
+    attempts
+      .slice(secondStart)
+      .every((attempt) => attempt.requestId === r.secondRequestId),
+    `${label}: interleaved request attempts`,
+  );
   requireEvidence(
     r.secondRequestId === attempts.at(-1).requestId &&
       r.secondRequestId !== attempts[0].requestId,
@@ -417,17 +457,22 @@ function main() {
     ),
   ] = process.argv.slice(2);
   requireEvidence(
-    ["live", "eval"].includes(mode),
-    "Usage: verify-phase9-evidence.mjs live|eval [manifest.json]",
+    ["live", "live-non-bedrock", "live-bedrock", "eval"].includes(mode),
+    "Usage: verify-phase9-evidence.mjs live|live-non-bedrock|live-bedrock|eval [manifest.json]",
   );
   const manifest = JSON.parse(readFileSync(file, "utf8"));
-  const refs = manifest[mode];
+  const refs = manifest[mode === "eval" ? "eval" : "live"];
   requireEvidence(Array.isArray(refs), `${mode}: evidence references missing`);
   const records = refs.map((ref) => loadArtifact(dirname(resolve(file)), ref));
   if (mode === "live") validateLive(manifest, records);
+  else if (mode === "live-non-bedrock")
+    validateLiveNonBedrock(manifest, records);
+  else if (mode === "live-bedrock") validateLiveBedrock(manifest, records);
   else validateEval(manifest, records);
   console.log(
-    `${mode}: evidence accepted (unavailable counters remain unknown)`,
+    mode === "live-non-bedrock"
+      ? "nine non-Bedrock modes accepted; Bedrock remains deferred (whole spec pending)"
+      : `${mode}: evidence accepted (unavailable counters remain unknown)`,
   );
 }
 if (

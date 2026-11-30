@@ -437,15 +437,32 @@ MIT
 
 ### Phase 9 offline evidence gate
 
-`node scripts/verify-phase9-evidence.mjs live|eval [manifest.json]` reads only
-sanitized evidence. The default is `evidence/phase9/manifest.json`. Its empty
-lists deliberately fail until complete, pinned evidence is supplied. Operator-selected
-runs on 2026-11-29 produced four cache hits (Anthropic, OpenAI API, Meta and
-OpenRouter) and a paired Anthropic real-model outcome comparison (8/8 in both
-versions, zero delta). These external records do not complete required coverage:
-Bedrock lacks a selected model/region; other paths retain failures, zero reads or
-unavailable measurements pending bounded retests. All matrix rows remain experimental.
-No account discovery or paid requests occur in this gate.
+The coverage-evidence slice covers exactly nine non-Bedrock access modes and
+paired scripted/real-model outcomes. Run its offline gates with:
+
+```sh
+node scripts/verify-phase9-evidence.mjs live-non-bedrock ../../evidence/coverage-evidence/manifest.json
+node scripts/verify-phase9-evidence.mjs eval ../../evidence/coverage-evidence/manifest.json
+```
+
+The runner freezes the signed provider candidate before collecting fresh receipts
+with its exact packed artifact and the pinned agent commit. Sanitized receipts
+and reports live in the tracked meta-repo evidence directory outside this source
+worktree. Historical receipts retain their original pins and cannot verify a newer
+candidate. No account discovery or paid requests occur in these gates.
+
+The scoped manifest must set `scope: "non-bedrock"` and
+`deferred: { bedrock: { slice: "bedrock-validation", reason: "AWS access pending" } }`.
+It must contain exactly the nine modes below other than Bedrock, without duplicates
+or extra rows. Bedrock live validation is deferred to the separate
+`bedrock-validation` slice; do not resume AWS probes automatically. Whole-spec
+acceptance remains incomplete until that slice passes. The default `live` gate
+still requires all ten modes and rejects this partial manifest. The future
+`live-bedrock` gate requires `scope: "bedrock"` and exactly one Bedrock row,
+retaining the same commit, region, tool-turn, usage and digest checks.
+The CLI default manifest remains `evidence/phase9/manifest.json`; its empty lists
+intentionally fail. All matrix rows remain experimental until exact-candidate
+evidence is accepted for the selected model and transport.
 
 Pin full 40-character `providersCommit`, `agentCommit`, and `baselineAgentCommit`
 and a UTC `notBefore` in the manifest. Each `live`/`eval` entry is
@@ -468,7 +485,8 @@ Keep account names, tokens, raw config and prompts out of artifacts.
 For the probe's fresh disposable session, include
 `sessionUsageDelta: { sessionId, before: 0, after, read }`, with `after` and
 `read` equal to the receipt's observed session cache reads. When counters are
-unavailable, omit both counts and include `endpointLimitation`; the receipt
+unavailable, set `after` and `read` to JSON `null` and include
+`endpointLimitation`; the receipt
 must retain unavailable completeness and pending status. This is evidence of
 unknown usage, not a verified cache hit. Observable paths require a complete,
 positive second-request read, matching attempt totals and session measurements,
@@ -500,48 +518,6 @@ The xAI Chat Completions path requests streamed counters with
 `stream_options: { include_usage: true }`, as required by the
 [xAI cost tracking guide](https://docs.x.ai/developers/cost-tracking).
 Actual counters and cache hits on this candidate still require a live retest.
-
-### Phase 9 evidence handoff
-
-The offline gates are `node scripts/verify-phase9-evidence.mjs live` and
-`node scripts/verify-phase9-evidence.mjs eval`. Both consume
-`evidence/phase9/manifest.json`; its empty reference lists intentionally fail.
-An operator must explicitly select accounts/models before collecting live
-receipts. A failed gate is pending acceptance, never evidence of verification.
-All matrix rows above remain experimental.
-
-Pin the exact providers producer commit, candidate agent commit, pre-change agent
-commit and earliest acceptable UTC observation in the manifest. Artifact references
-are `{ "path": "relative-file.json", "sha256": "<digest>" }`. Live artifacts
-must cover all nine provider types and separate OpenAI API/plan modes. Each wraps
-the integrated agent tool-turn receipt as `receipt`, with `kind: "real-model"`,
-`mode`, `providersCommit`, `model`, sanitized `configurationIdentity` (SHA-256),
-`authMode` (`api-key`, `chatgpt`, `aws`, or `none`) and Bedrock `region`.
-Use `counterVisibility: "observable"` for positive second-request reads. Endpoint
-limitations instead require `counterVisibility: "unavailable"`, an
-`endpointLimitation`, unknown counters and a pending receipt. These limitations
-must not be relabeled as cache hits.
-
-Record `sessionUsageDelta` with the receipt's `sessionId`, `before: 0` for its
-fresh session, and `after` and `read` equal to the measured session cache reads.
-For unavailable reads, explicitly use JSON `null` for both values. Include the
-same session's `/usage` lines and attempt measurements; the validator checks
-second-request and session totals independently. OpenRouter additionally needs
-observed upstream metadata on a second-request attempt.
-
-Eval artifacts contain separate `scripted` and `real-model` baseline/candidate
-pairs, matching fixture schedules and sanitized model configuration, plus commit
-pins and the selected live `authMode`. Bedrock configuration must include its
-region. Scripted 8/8 comparisons, including `scripted-baseline.json` and
-`scripted-cache-usage*.json`, cannot satisfy real-model outcomes. The candidate
-pack label 0.1.4 came from unbumped source; its exact producer commit is the
-identity. Published 0.7.0 compatibility passing is separate from live cache and
-real-model outcome acceptance.
-
-Live retention/model eligibility, Gemini resource behavior, OpenRouter upstream
-and breakpoint behavior, xAI regional affinity, Cloudflare model eligibility and
-Anthropic/Bedrock ID suffixes still need explicitly selected live configurations.
-The prefix-only probe cannot supply integrated agent receipts or outcome reports.
 
 Gemini streaming requests now send `stream_options: { include_usage: true }`
 through the provider request builder, following Google's
@@ -588,4 +564,9 @@ The exact [DeepSeek model](https://developers.cloudflare.com/workers-ai/models/d
 and its `cf/` spelling now advertise implicit caching based on documented cached
 input support. Streaming requests ask for usage via `stream_options.include_usage`;
 missing counters remain unknown. All combinations remain experimental pending
-selected live receipts; the ten-mode evidence gates remain unchanged.
+exact-candidate live receipts. Selected-account diagnosis on Gemini 3.8 Flash and
+Cloudflare DeepSeek V4.1 Flash 1017 led to the usage-request and prepaid gateway
+repairs above; successful historical observations do not certify a newer commit.
+The coverage-evidence gate requires fresh integrated tool-turn and session receipts
+for all nine non-Bedrock modes, plus both outcome comparisons. Bedrock remains
+experimental and deferred separately; the full ten-mode gate stays strict.

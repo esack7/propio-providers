@@ -1,5 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 const commit = "a".repeat(40);
 const manifest = {
@@ -75,10 +78,10 @@ function validate(mode: string, records: unknown, pins = manifest) {
       "--input-type=module",
       "-e",
       `
-    import { validateLive, validateEval } from './scripts/verify-phase9-evidence.mjs';
+    import { validateLive, validateLiveNonBedrock, validateLiveBedrock, validateEval } from './scripts/verify-phase9-evidence.mjs';
     let text = ''; for await (const chunk of process.stdin) text += chunk;
     const { mode, records, manifest } = JSON.parse(text);
-    (mode === 'live' ? validateLive : validateEval)(manifest, records);
+    ({ live: validateLive, 'live-non-bedrock': validateLiveNonBedrock, 'live-bedrock': validateLiveBedrock, eval: validateEval })[mode](manifest, records);
   `,
     ],
     {
@@ -98,6 +101,19 @@ test("requires all nine providers and separate plan mode", () => {
   const rows = liveRecords();
   rows[4] = rows[5];
   rejected("live", rows, /duplicate/);
+});
+test("rejects interleaved attempts even when their cache totals agree", () => {
+  const rows = liveRecords();
+  const receipt = rows[0].receipt;
+  receipt.attempts.push(
+    { ...receipt.attempts[0], attemptId: "first-retry" },
+    {
+      ...receipt.attempts[1],
+      attemptId: "second-retry",
+      usage: { cacheReadInputTokens: 0 },
+    },
+  );
+  rejected("live", rows, /interleaved request attempts/);
 });
 test.each([
   [
@@ -365,4 +381,99 @@ test("eval auth and Bedrock region match the explicitly selected configuration",
     report.configuration.effective.settings.providers[0].region = "us-east-1";
   }
   expect(validate("eval", pairs).status).toBe(0);
+});
+
+const scopedManifest = (scope: string) => ({
+  ...manifest,
+  scope,
+  deferred: {
+    bedrock: { slice: "bedrock-validation", reason: "AWS quota pending" },
+  },
+});
+test.each(["non-bedrock", "bedrock"])(
+  "scoped %s gate preserves receipt checks",
+  (scope) => {
+    const mode = `live-${scope}`;
+    const pins = scopedManifest(scope);
+    const rows = liveRecords().filter(
+      (r) => (r.mode === "bedrock") === (scope === "bedrock"),
+    );
+    expect(validate(mode, rows, pins).status).toBe(0);
+    expect(validate(mode, rows, manifest).stderr).toMatch(/scope required/);
+    for (const invalid of [
+      rows.slice(1),
+      [...rows, rows[0]],
+      [...rows, ...liveRecords()],
+    ]) {
+      expect(validate(mode, invalid, pins).status).not.toBe(0);
+    }
+    for (const mutate of [
+      (r: typeof rows) => {
+        r[0].providersCommit = "d".repeat(40);
+      },
+      (r: typeof rows) => {
+        r[0].receipt.secondUsage = measured(0);
+      },
+      (r: typeof rows) => {
+        r[0].receipt.toolExecutions = 0;
+      },
+      (r: typeof rows) => {
+        r[0].receipt.attempts[1].usage.cacheReadInputTokens = 0;
+      },
+    ]) {
+      const invalid = structuredClone(rows);
+      mutate(invalid);
+      expect(validate(mode, invalid, pins).status).not.toBe(0);
+    }
+  },
+);
+test("non-Bedrock deferral is mandatory and cannot pass the full gate", () => {
+  const rows = liveRecords().filter((r) => r.mode !== "bedrock");
+  const pins = scopedManifest("non-bedrock");
+  expect(validate("live", rows, pins).status).not.toBe(0);
+  for (const deferred of [
+    undefined,
+    {},
+    { bedrock: { slice: "other", reason: "pending" } },
+    { bedrock: { slice: "bedrock-validation", reason: " " } },
+    { ...pins.deferred, gemini: { slice: "other", reason: "pending" } },
+  ]) {
+    expect(
+      validate("live-non-bedrock", rows, { ...pins, deferred }).stderr,
+    ).toMatch(/named deferral/);
+  }
+});
+
+test("scoped CLI loads digest-checked live references and describes its limited acceptance", () => {
+  const root = mkdtempSync(join(tmpdir(), "phase9-scope-"));
+  try {
+    const rows = liveRecords().filter((r) => r.mode !== "bedrock");
+    const live = rows.map((row, i) => {
+      const bytes = JSON.stringify(row);
+      const path = `${i}.json`;
+      writeFileSync(join(root, path), bytes);
+      return { path, sha256: createHash("sha256").update(bytes).digest("hex") };
+    });
+    const file = join(root, "manifest.json");
+    writeFileSync(
+      file,
+      JSON.stringify({ ...scopedManifest("non-bedrock"), live }),
+    );
+    const run = (mode: string) =>
+      spawnSync(
+        process.execPath,
+        ["scripts/verify-phase9-evidence.mjs", mode, file],
+        { encoding: "utf8" },
+      );
+    const accepted = run("live-non-bedrock");
+    expect(accepted.status).toBe(0);
+    expect(accepted.stdout).toMatch(
+      /nine non-Bedrock modes accepted; Bedrock remains deferred/,
+    );
+    expect(run("live").status).not.toBe(0);
+    writeFileSync(join(root, live[0].path), "{}");
+    expect(run("live-non-bedrock").stderr).toMatch(/artifact digest mismatch/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
