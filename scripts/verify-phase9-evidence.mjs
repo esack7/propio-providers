@@ -64,20 +64,20 @@ export function validateLiveNonBedrock(manifest, records) {
     manifest.scope === "non-bedrock",
     "non-bedrock scope required",
   );
-  const deferred = manifest.deferred;
-  requireEvidence(
-    deferred &&
-      Object.keys(deferred).length === 1 &&
-      deferred.bedrock?.slice === "bedrock-validation" &&
-      typeof deferred.bedrock.reason === "string" &&
-      deferred.bedrock.reason.trim(),
-    "bedrock-validation named deferral and nonempty reason required",
-  );
+  validateBedrockDeferral(manifest.deferred);
   validateLiveModes(
     manifest,
     records,
     requiredModes.filter((mode) => mode !== "bedrock"),
   );
+}
+function validateBedrockDeferral(deferred) {
+  const message =
+    "bedrock-validation named deferral and nonempty reason required";
+  requireEvidence(deferred && Object.keys(deferred).length === 1, message);
+  requireEvidence(deferred.bedrock?.slice === "bedrock-validation", message);
+  const reason = deferred.bedrock.reason;
+  requireEvidence(typeof reason === "string" && reason.trim(), message);
 }
 export function validateLiveBedrock(manifest, records) {
   requireEvidence(manifest.scope === "bedrock", "bedrock scope required");
@@ -449,6 +449,12 @@ function loadArtifact(root, ref) {
   );
   return JSON.parse(bytes);
 }
+const evidenceValidators = {
+  live: validateLive,
+  "live-non-bedrock": validateLiveNonBedrock,
+  "live-bedrock": validateLiveBedrock,
+  eval: validateEval,
+};
 function main() {
   const [
     mode,
@@ -457,18 +463,14 @@ function main() {
     ),
   ] = process.argv.slice(2);
   requireEvidence(
-    ["live", "live-non-bedrock", "live-bedrock", "eval"].includes(mode),
+    Object.hasOwn(evidenceValidators, mode),
     "Usage: verify-phase9-evidence.mjs live|live-non-bedrock|live-bedrock|eval [manifest.json]",
   );
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   const refs = manifest[mode === "eval" ? "eval" : "live"];
   requireEvidence(Array.isArray(refs), `${mode}: evidence references missing`);
   const records = refs.map((ref) => loadArtifact(dirname(resolve(file)), ref));
-  if (mode === "live") validateLive(manifest, records);
-  else if (mode === "live-non-bedrock")
-    validateLiveNonBedrock(manifest, records);
-  else if (mode === "live-bedrock") validateLiveBedrock(manifest, records);
-  else validateEval(manifest, records);
+  evidenceValidators[mode](manifest, records);
   console.log(
     mode === "live-non-bedrock"
       ? "nine non-Bedrock modes accepted; Bedrock remains deferred (whole spec pending)"
