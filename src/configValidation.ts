@@ -76,7 +76,6 @@ export function validateProvidersConfig(config: unknown): ProvidersConfig {
  * Validate a single provider configuration
  */
 function validateProviderConfig(provider: any, seenNames: Set<string>): void {
-  rejectRemovedProvider(provider?.type);
   validateProviderRequiredFields(provider);
   validateUniqueProviderName(provider.name, seenNames);
   validateProviderModels(provider);

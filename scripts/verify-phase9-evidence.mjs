@@ -15,6 +15,18 @@ export const requiredModes = [
   "xai",
   "cloudflare",
 ];
+// Immutable mode set for earlier scoped acceptance records.
+const historicalNonBedrockModes = [
+  "anthropic",
+  "ollama",
+  "openrouter",
+  "openai-api",
+  "openai-plan",
+  "meta",
+  "gemini",
+  "xai",
+  "cloudflare",
+];
 const tasks = [
   "fix-media-type",
   "extend-locales",
@@ -65,11 +77,7 @@ export function validateLiveNonBedrock(manifest, records) {
     "non-bedrock scope required",
   );
   validateBedrockDeferral(manifest.deferred);
-  validateLiveModes(
-    manifest,
-    records,
-    requiredModes.filter((mode) => mode !== "bedrock"),
-  );
+  validateLiveModes(manifest, records, historicalNonBedrockModes);
 }
 function validateBedrockDeferral(deferred) {
   const message =
@@ -86,6 +94,13 @@ export function validateLiveBedrock() {
 }
 function validateLiveModes(manifest, records, expectedModes) {
   requireEvidence(manifest.version === 1, "unsupported manifest version");
+  const unsupportedModes = records.filter(
+    (record) => !expectedModes.includes(record.mode),
+  );
+  requireEvidence(
+    unsupportedModes.length === 0,
+    `unsupported adapter modes: ${unsupportedModes.map((record) => record.mode).join(", ")}`,
+  );
   requireEvidence(
     records.length === expectedModes.length,
     `missing required adapter modes: ${expectedModes.filter((mode) => !records.some((record) => record.mode === mode)).join(", ")}`,
@@ -125,14 +140,8 @@ function validateLiveIdentity(manifest, record, r, label) {
 function validateLiveAuth(record, label) {
   requireEvidence(
     record.authMode ===
-      ({ "openai-plan": "chatgpt", bedrock: "aws", ollama: "none" }[label] ??
-        "api-key"),
+      ({ "openai-plan": "chatgpt", ollama: "none" }[label] ?? "api-key"),
     `${label}: incorrect auth mode`,
-  );
-  requireEvidence(
-    label !== "bedrock" ||
-      /^[a-z]{2}(?:-gov)?-[a-z]+-\d$/.test(record.region ?? ""),
-    "bedrock: explicit region required",
   );
 }
 function validateLiveDate(manifest, r, label) {
@@ -399,7 +408,7 @@ function validateEvalAuth(pair) {
         ? "openai-plan"
         : "openai-api"
       : provider.type;
-  validateLiveAuth({ authMode: pair.authMode, region: provider.region }, mode);
+  validateLiveAuth({ authMode: pair.authMode }, mode);
 }
 function selectedLiveModel(settings) {
   if (!Array.isArray(settings?.providers)) return false;

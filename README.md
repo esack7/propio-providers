@@ -413,7 +413,7 @@ agent adoption, update the sandbox configuration/host resolution to select a
 container-reachable explicit endpoint (or omit host and use OLLAMA_HOST).
 
 The bounded native checkpoint list is intentionally conservative. The linked
-Anthropic guide were checked on 2026-11-28: the resolver includes
+Anthropic guide was checked on 2026-11-28: the resolver includes
 Opus/Sonnet/Haiku 5.5, Opus/Sonnet 5, Opus 4.7/4.8 and Fable/Mythos 5 variants.
 These are documented eligibility assertions, not live availability verification. Opus 4.1 and
 original Claude 4 IDs describe historical support, not current availability on

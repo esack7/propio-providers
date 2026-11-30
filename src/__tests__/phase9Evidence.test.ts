@@ -413,7 +413,7 @@ test.each(["non-bedrock"])(
   },
 );
 test("historical non-Bedrock deferral is mandatory; supported full gate accepts nine modes", () => {
-  const rows = liveRecords().filter((r) => r.mode !== "bedrock");
+  const rows = liveRecords();
   const pins = scopedManifest("non-bedrock");
   expect(validate("live", rows, pins).status).toBe(0);
   for (const deferred of [
@@ -432,7 +432,7 @@ test("historical non-Bedrock deferral is mandatory; supported full gate accepts 
 test("scoped CLI loads digest-checked live references and describes its limited acceptance", () => {
   const root = mkdtempSync(join(tmpdir(), "phase9-scope-"));
   try {
-    const rows = liveRecords().filter((r) => r.mode !== "bedrock");
+    const rows = liveRecords();
     const live = rows.map((row, i) => {
       const bytes = JSON.stringify(row);
       const path = `${i}.json`;
@@ -465,6 +465,18 @@ test("scoped CLI loads digest-checked live references and describes its limited 
 });
 
 test("retired Bedrock-only gate fails actionably", () => {
+  const cli = spawnSync(
+    process.execPath,
+    [
+      "scripts/verify-phase9-evidence.mjs",
+      "live-bedrock",
+      "/nonexistent/manifest.json",
+    ],
+    { encoding: "utf8" },
+  );
+  expect(cli.status).not.toBe(0);
+  expect(cli.stderr).toMatch(/removed.*retired/);
+  expect(cli.stderr).not.toMatch(/ENOENT/);
   expect(validate("live-bedrock", [], manifest).stderr).toMatch(
     /removed.*retired/,
   );
@@ -473,6 +485,11 @@ test("supported gate rejects retired and unknown modes", () => {
   for (const mode of ["bedrock", "unsupported"]) {
     const rows = liveRecords();
     rows[0].mode = mode;
-    expect(validate("live", rows).status).not.toBe(0);
+    rejected("live", rows, /unsupported adapter modes/);
+    rejected(
+      "live",
+      [...liveRecords(), { ...rows[0], mode }],
+      /unsupported adapter modes/,
+    );
   }
 });
