@@ -37,12 +37,9 @@ function liveRecords() {
     authMode:
       mode === "openai-plan"
         ? "chatgpt"
-        : mode === "bedrock"
-          ? "aws"
-          : mode === "ollama"
-            ? "none"
-            : "api-key",
-    region: "us-east-1",
+        : mode === "ollama"
+          ? "none"
+          : "api-key",
     counterVisibility: "observable",
     sessionUsageDelta: { sessionId: "s", before: 0, after: 12, read: 12 },
     receipt: {
@@ -144,13 +141,6 @@ test.each([
     /auth mode/,
   ],
   [
-    "missing region",
-    (r: ReturnType<typeof liveRecords>) => {
-      r[1].region = "";
-    },
-    /region required/,
-  ],
-  [
     "prefix only",
     (r: ReturnType<typeof liveRecords>) => {
       r[0].receipt.toolExecutions = 0;
@@ -181,7 +171,7 @@ test.each([
   [
     "missing upstream",
     (r: ReturnType<typeof liveRecords>) => {
-      r[3].receipt.routes = [];
+      r.find((row) => row.mode === "openrouter")!.receipt.routes = [];
     },
     /upstream required/,
   ],
@@ -367,7 +357,7 @@ test("accepts the sanitized runReport live configuration shape", () => {
   expect(validate("eval", pairs).status).toBe(0);
 });
 
-test("eval auth and Bedrock region match the explicitly selected configuration", () => {
+test("eval auth matches the selected configuration and retired providers are rejected", () => {
   const pairs = JSON.parse(JSON.stringify(evalPairs()));
   pairs[1].authMode = "chatgpt";
   rejected("eval", pairs, /incorrect auth mode/);
@@ -375,11 +365,7 @@ test("eval auth and Bedrock region match the explicitly selected configuration",
   for (const report of [pairs[1].baseline, pairs[1].candidate]) {
     report.configuration.effective.settings.providers[0].type = "bedrock";
   }
-  rejected("eval", pairs, /explicit region required/);
-  for (const report of [pairs[1].baseline, pairs[1].candidate]) {
-    report.configuration.effective.settings.providers[0].region = "us-east-1";
-  }
-  expect(validate("eval", pairs).status).toBe(0);
+  rejected("eval", pairs, /cannot satisfy real-model comparison/);
 });
 
 const scopedManifest = (scope: string) => ({
