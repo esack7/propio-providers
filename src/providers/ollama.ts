@@ -262,7 +262,7 @@ export class OllamaProvider extends BaseProvider {
 
   /**
    * Expand batched tool results into separate messages for Ollama.
-   * Ollama expects each tool result as a separate message, not batched like Bedrock.
+   * Ollama expects each tool result as a separate message, rather than batched.
    */
   private expandToolResults(messages: ChatMessage[]): ChatMessage[] {
     return expandToolResultMessages(

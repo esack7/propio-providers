@@ -6,7 +6,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const requiredModes = [
   "anthropic",
-  "bedrock",
   "ollama",
   "openrouter",
   "openai-api",
@@ -59,6 +58,7 @@ function readMeasurement(value, label) {
 export function validateLive(manifest, records) {
   validateLiveModes(manifest, records, requiredModes);
 }
+/** Historical acceptance only: retain the original scoped manifest contract. */
 export function validateLiveNonBedrock(manifest, records) {
   requireEvidence(
     manifest.scope === "non-bedrock",
@@ -79,12 +79,9 @@ function validateBedrockDeferral(deferred) {
   const reason = deferred.bedrock.reason;
   requireEvidence(typeof reason === "string" && reason.trim(), message);
 }
-export function validateLiveBedrock(manifest, records) {
-  requireEvidence(manifest.scope === "bedrock", "bedrock scope required");
-  validateLiveModes(manifest, records, ["bedrock"]);
-  requireEvidence(
-    records[0].counterVisibility === "observable",
-    "bedrock: positive observable cache read required",
+export function validateLiveBedrock() {
+  throw new Error(
+    "Bedrock support was removed; live-bedrock is retired. Use live for the nine supported modes. Future reintroduction requires separate acceptance.",
   );
 }
 function validateLiveModes(manifest, records, expectedModes) {
@@ -466,6 +463,7 @@ function main() {
     Object.hasOwn(evidenceValidators, mode),
     "Usage: verify-phase9-evidence.mjs live|live-non-bedrock|live-bedrock|eval [manifest.json]",
   );
+  if (mode === "live-bedrock") validateLiveBedrock();
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   const refs = manifest[mode === "eval" ? "eval" : "live"];
   requireEvidence(Array.isArray(refs), `${mode}: evidence references missing`);

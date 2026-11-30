@@ -3,7 +3,6 @@ import { LLMProvider } from "../interface.js";
 import {
   ProviderConfig,
   OllamaProviderConfig,
-  BedrockProviderConfig,
   OpenRouterProviderConfig,
   GeminiProviderConfig,
   XaiProviderConfig,
@@ -13,7 +12,6 @@ import {
   MetaProviderConfig,
 } from "../config.js";
 import { OllamaProvider } from "../providers/ollama.js";
-import { BedrockProvider } from "../providers/bedrock.js";
 import { OpenRouterProvider } from "../providers/openrouter.js";
 import { GeminiProvider } from "../providers/gemini.js";
 import { XaiProvider } from "../providers/xai.js";
@@ -37,27 +35,6 @@ describe("Provider Factory", () => {
 
       expect(provider).toBeInstanceOf(OllamaProvider);
       expect(provider.name).toBe("ollama");
-    });
-
-    it("should create BedrockProvider from new config shape", () => {
-      const config: BedrockProviderConfig = {
-        name: "bedrock",
-        type: "bedrock",
-        models: [
-          {
-            name: "Claude",
-            key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            contextWindowTokens: 200_000,
-          },
-        ],
-        defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-        region: "us-west-2",
-      };
-
-      const provider = createProvider(config);
-
-      expect(provider).toBeInstanceOf(BedrockProvider);
-      expect(provider.name).toBe("bedrock");
     });
 
     it("should create OpenRouterProvider from OpenRouter config", () => {
@@ -372,25 +349,6 @@ describe("Provider Factory", () => {
       const provider = createProvider(config);
       expect(provider).toBeInstanceOf(OllamaProvider);
     });
-
-    it("should use flat region field for Bedrock", () => {
-      const config: BedrockProviderConfig = {
-        name: "bedrock",
-        type: "bedrock",
-        models: [
-          {
-            name: "Claude",
-            key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-            contextWindowTokens: 200_000,
-          },
-        ],
-        defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
-        region: "eu-west-1",
-      };
-
-      const provider = createProvider(config);
-      expect(provider).toBeInstanceOf(BedrockProvider);
-    });
   });
 
   describe("extractModelFromConfig", () => {
@@ -407,23 +365,23 @@ describe("Provider Factory", () => {
       expect(model).toBe("llama3.2");
     });
 
-    it("should return defaultModel from Bedrock config", () => {
-      const config: BedrockProviderConfig = {
-        name: "bedrock",
-        type: "bedrock",
+    it("should return defaultModel from Anthropic config", () => {
+      const config: AnthropicProviderConfig = {
+        name: "anthropic",
+        type: "anthropic",
         models: [
           {
             name: "Claude",
-            key: "anthropic.claude-3-5-sonnet-20241022-v2:0",
+            key: "claude-sonnet-4-6",
             contextWindowTokens: 200_000,
           },
         ],
-        defaultModel: "anthropic.claude-3-5-sonnet-20241022-v2:0",
+        defaultModel: "claude-sonnet-4-6",
       };
 
       const model = extractModelFromConfig(config);
 
-      expect(model).toBe("anthropic.claude-3-5-sonnet-20241022-v2:0");
+      expect(model).toBe("claude-sonnet-4-6");
     });
 
     it("should work for any provider type", () => {

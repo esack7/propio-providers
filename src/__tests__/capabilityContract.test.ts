@@ -3,7 +3,6 @@ import type { ProviderConfig } from "../config.js";
 
 const transports: Record<string, string> = {
   anthropic: "messages",
-  bedrock: "converse_stream",
   ollama: "ollama_chat",
   openrouter: "chat_completions",
   openai: "responses",
@@ -15,7 +14,6 @@ const transports: Record<string, string> = {
 
 const types = [
   "anthropic",
-  "bedrock",
   "ollama",
   "openrouter",
   "openai",
@@ -36,7 +34,6 @@ describe("factory capability contract", () => {
       defaultModel: "fixture-model",
       apiKey: "fixture",
       accountId: "fixture",
-      region: "us-east-1",
     } as ProviderConfig);
     const capabilities = provider.getCapabilities();
     expect(capabilities.contextWindowTokens).toBe(8192);

@@ -1,7 +1,7 @@
 {
   "name": "@propio-ai/providers",
   "version": "0.1.4",
-  "description": "Provider adapters for LLM APIs (Anthropic, Bedrock, Ollama, OpenRouter, OpenAI, Meta, Gemini, xAI, Cloudflare) with a unified streaming chat interface",
+  "description": "Provider adapters for LLM APIs (Anthropic, Ollama, OpenRouter, OpenAI, Meta, Gemini, xAI, Cloudflare) with a unified streaming chat interface",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -27,7 +27,6 @@
     "streaming",
     "anthropic",
     "ollama",
-    "bedrock",
     "openrouter",
     "openai",
     "meta",
@@ -63,7 +62,6 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
-    "@aws-sdk/client-bedrock-runtime": "3.1024.0",
     "ollama": "0.6.3"
   },
   "devDependencies": {

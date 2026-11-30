@@ -14,7 +14,6 @@ const manifest = {
 };
 const modes = [
   "anthropic",
-  "bedrock",
   "ollama",
   "openrouter",
   "openai-api",
@@ -95,7 +94,7 @@ function rejected(mode: string, records: unknown, message: RegExp) {
   expect(result.status).not.toBe(0);
   expect(result.stderr).toMatch(message);
 }
-test("requires all nine providers and separate plan mode", () => {
+test("requires all eight providers and separate plan mode", () => {
   expect(validate("live", liveRecords()).status).toBe(0);
   rejected("live", liveRecords().slice(1), /missing required/);
   const rows = liveRecords();
@@ -281,7 +280,7 @@ test("rejects absent delta, schedule and configuration with evidence diagnostics
 });
 test("endpoint limitations preserve unknown rather than accepting a reported zero", () => {
   const rows = JSON.parse(JSON.stringify(liveRecords()));
-  const row = rows[2];
+  const row = rows.find((record: { mode: string }) => record.mode === "ollama");
   row.counterVisibility = "unavailable";
   row.endpointLimitation =
     "Ollama exposes evaluation counts, no cache-read counter";
@@ -390,7 +389,7 @@ const scopedManifest = (scope: string) => ({
     bedrock: { slice: "bedrock-validation", reason: "AWS quota pending" },
   },
 });
-test.each(["non-bedrock", "bedrock"])(
+test.each(["non-bedrock"])(
   "scoped %s gate preserves receipt checks",
   (scope) => {
     const mode = `live-${scope}`;
@@ -427,10 +426,10 @@ test.each(["non-bedrock", "bedrock"])(
     }
   },
 );
-test("non-Bedrock deferral is mandatory and cannot pass the full gate", () => {
+test("historical non-Bedrock deferral is mandatory; supported full gate accepts nine modes", () => {
   const rows = liveRecords().filter((r) => r.mode !== "bedrock");
   const pins = scopedManifest("non-bedrock");
-  expect(validate("live", rows, pins).status).not.toBe(0);
+  expect(validate("live", rows, pins).status).toBe(0);
   for (const deferred of [
     undefined,
     {},
@@ -470,10 +469,24 @@ test("scoped CLI loads digest-checked live references and describes its limited 
     expect(accepted.stdout).toMatch(
       /nine non-Bedrock modes accepted; Bedrock remains deferred/,
     );
-    expect(run("live").status).not.toBe(0);
+    expect(run("live").status).toBe(0);
     writeFileSync(join(root, live[0].path), "{}");
     expect(run("live-non-bedrock").stderr).toMatch(/artifact digest mismatch/);
+    expect(run("live").stderr).toMatch(/artifact digest mismatch/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("retired Bedrock-only gate fails actionably", () => {
+  expect(validate("live-bedrock", [], manifest).stderr).toMatch(
+    /removed.*retired/,
+  );
+});
+test("supported gate rejects retired and unknown modes", () => {
+  for (const mode of ["bedrock", "unsupported"]) {
+    const rows = liveRecords();
+    rows[0].mode = mode;
+    expect(validate("live", rows).status).not.toBe(0);
   }
 });

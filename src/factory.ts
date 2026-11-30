@@ -1,4 +1,5 @@
 import {
+  rejectRemovedProvider,
   validateModelCapabilities,
   validateOpenAiAuthConfig,
 } from "./configValidation.js";
@@ -9,7 +10,6 @@ import { LLMProvider } from "./interface.js";
 import {
   ProviderConfig,
   OllamaProviderConfig,
-  BedrockProviderConfig,
   OpenRouterProviderConfig,
   GeminiProviderConfig,
   XaiProviderConfig,
@@ -24,7 +24,6 @@ import type {
   ProviderRetryConfig,
 } from "./diagnostics.js";
 import { OllamaProvider } from "./providers/ollama.js";
-import { BedrockProvider } from "./providers/bedrock.js";
 import { OpenRouterProvider } from "./providers/openrouter.js";
 import { GeminiProvider } from "./providers/gemini.js";
 import { XaiProvider } from "./providers/xai.js";
@@ -64,15 +63,6 @@ export interface ProviderRuntimeOptions {
  *   host: 'http://localhost:11434'
  * });
  *
- * @example
- * // Create a Bedrock provider with specific model
- * const bedrockProvider = createProvider({
- *   name: 'bedrock',
- *   type: 'bedrock',
- *   models: [{ name: 'Claude 3.5', key: 'anthropic.claude-3-5-sonnet-20241022-v2:0', contextWindowTokens: 200000 }],
- *   defaultModel: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
- *   region: 'us-west-2'
- * }, 'anthropic.claude-3-5-sonnet-20241022-v2:0');
  */
 function instantiateProvider(
   config: ProviderConfig,
@@ -106,16 +96,6 @@ function instantiateProvider(
         model: model,
         contextWindowTokens: modelConfig.contextWindowTokens,
         host: (config as OllamaProviderConfig).host,
-        retryConfig,
-        onDiagnosticEvent,
-      });
-    }
-    case "bedrock": {
-      const modelConfig = resolveModelConfig();
-      return new BedrockProvider({
-        model: model,
-        contextWindowTokens: modelConfig.contextWindowTokens,
-        region: (config as BedrockProviderConfig).region,
         retryConfig,
         onDiagnosticEvent,
       });
@@ -175,7 +155,6 @@ function instantiateProvider(
 
 export const providerTypes = [
   "ollama",
-  "bedrock",
   "openrouter",
   "openai",
   "meta",
@@ -194,6 +173,7 @@ export function createProvider(
   retryConfig?: ProviderRetryConfig,
   runtimeOptions?: ProviderRuntimeOptions,
 ): LLMProvider {
+  rejectRemovedProvider(config.type);
   if (!(providerTypes as readonly string[]).includes(config.type))
     throw new Error(
       `Unknown provider type: "${config.type}". Valid providers: ${providerTypes.join(", ")}`,

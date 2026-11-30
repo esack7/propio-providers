@@ -4,7 +4,6 @@ import type { ProviderConfig } from "../config.js";
 
 const rows = [
   ["anthropic", "claude-opus-4-1", "messages", "checkpoint"],
-  ["bedrock", "amazon.nova-pro-v1:0", "converse_stream", "checkpoint"],
   ["ollama", "local", "ollama_chat", undefined],
   ["openrouter", "openai/gpt-4.1", "chat_completions", "implicit"],
   ["openai", "gpt-4.1", "responses", "implicit"],
@@ -24,7 +23,6 @@ function matrixConfig(mode: AccessMode, model: string): ProviderConfig {
     type: mode === "openai-chatgpt" ? "openai" : mode,
     apiKey: mode === "openai-chatgpt" ? undefined : "fixture",
     accountId: "fixture",
-    region: "us-east-1",
     ...(mode === "openai-chatgpt"
       ? { auth: { mode: "chatgpt", accountId: "fixture" } }
       : {}),
@@ -36,7 +34,6 @@ function matrixConfig(mode: AccessMode, model: string): ProviderConfig {
 function expectedCaching(mode: AccessMode, mechanism: MatrixRow[3]) {
   const controls: Record<AccessMode, string[]> = {
     anthropic: ["cacheCheckpoint"],
-    bedrock: ["cacheCheckpoint"],
     ollama: [],
     openrouter: ["sessionId"],
     openai: ["promptCacheKey", "promptCacheRetention"],
@@ -52,14 +49,13 @@ function expectedCaching(mode: AccessMode, mechanism: MatrixRow[3]) {
     mechanisms: expectedMechanisms(mode, mechanism),
     controls: controls[mode],
     readTokens: mode === "ollama" ? "unknown" : "supported",
-    writeTokens: ["anthropic", "bedrock", "openrouter"].includes(mode)
+    writeTokens: ["anthropic", "openrouter"].includes(mode)
       ? "supported"
       : "unknown",
   };
 }
 
 function expectedMechanisms(mode: AccessMode, mechanism: MatrixRow[3]) {
-  if (mode === "bedrock") return ["implicit", "checkpoint"];
   if (mode === "gemini") return ["implicit", "reference"];
   return mechanism ? [mechanism] : [];
 }
@@ -114,7 +110,6 @@ test("matrix covers factory types, access modes and README rows", () => {
   const table = readme.split("## Adapter cache matrix")[1]!.split("\n\n")[2]!;
   const labels = [
     "Anthropic Messages",
-    "Bedrock ConverseStream",
     "Ollama chat",
     "OpenRouter chat",
     "OpenAI API Responses",

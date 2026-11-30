@@ -45,7 +45,6 @@ export type {
   Model,
   BaseProviderConfig,
   OllamaProviderConfig,
-  BedrockProviderConfig,
   OpenRouterRoutingConfig,
   OpenRouterProviderConfig,
   XaiProviderConfig,

@@ -113,8 +113,8 @@ describe("Configuration Validation", () => {
           defaultModel: "llama3.2",
         },
         {
-          name: "bedrock",
-          type: "bedrock",
+          name: "anthropic",
+          type: "anthropic",
           models: [
             { name: "Claude", key: "claude", contextWindowTokens: 128_000 },
           ],
@@ -143,7 +143,7 @@ describe("Configuration Validation", () => {
     it("should list available providers in error message", () => {
       expectErrorMessage(
         () => resolveProvider(testConfig, "unknown"),
-        [/ollama/, /bedrock/],
+        [/ollama/, /anthropic/],
       );
     });
   });
@@ -213,8 +213,8 @@ describe("Configuration Validation", () => {
           defaultModel: "llama3.2:3b",
         },
         {
-          name: "bedrock",
-          type: "bedrock",
+          name: "anthropic",
+          type: "anthropic",
           models: [
             { name: "Claude", key: "claude", contextWindowTokens: 128_000 },
           ],
@@ -245,10 +245,10 @@ describe("Configuration Validation", () => {
     it("should switch the root default when selecting a different provider", () => {
       const updated = updateDefaultProviderModelSelection(
         testConfig,
-        "bedrock",
+        "anthropic",
       );
 
-      expect(updated.default).toBe("bedrock");
+      expect(updated.default).toBe("anthropic");
       expect(updated.providers[1].defaultModel).toBe("claude");
     });
 

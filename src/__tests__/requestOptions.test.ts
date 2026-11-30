@@ -1,18 +1,10 @@
 const anthropicCreate = jest.fn();
-const bedrockSend = jest.fn();
 const ollamaChat = jest.fn();
-const converseCommand = jest.fn().mockImplementation((input) => ({ input }));
 jest.unstable_mockModule("@anthropic-ai/sdk", () => ({
   default: class {
     messages = { create: anthropicCreate };
     static APIError = class extends Error {};
   },
-}));
-jest.unstable_mockModule("@aws-sdk/client-bedrock-runtime", () => ({
-  BedrockRuntimeClient: class {
-    send = bedrockSend;
-  },
-  ConverseStreamCommand: converseCommand,
 }));
 jest.unstable_mockModule("ollama", () => ({
   Ollama: class {
@@ -221,15 +213,11 @@ async function drain(stream: AsyncIterable<unknown>) {
     /* drain */
   }
 }
-function sdkProvider(
-  type: "anthropic" | "bedrock" | "ollama",
-  model = "fixture",
-) {
+function sdkProvider(type: "anthropic" | "ollama", model = "fixture") {
   return createProvider({
     name: type,
     type,
     apiKey: "fixture",
-    region: "us-east-1",
     models: [{ name: model, key: model, contextWindowTokens: 8192 }],
     defaultModel: model,
   });
@@ -240,7 +228,6 @@ describe("SDK request controls through the factory", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     anthropicCreate.mockImplementation(async () => emptyStream());
-    bedrockSend.mockImplementation(async () => ({ stream: emptyStream() }));
     ollamaChat.mockImplementation(async () => emptyStream());
   });
   test.each([
@@ -264,25 +251,6 @@ describe("SDK request controls through the factory", () => {
       temperature: 0.5,
     });
   });
-  test.each([
-    ["required", { any: {} }],
-    [{ name: "lookup" }, { tool: { name: "lookup" } }],
-  ] as const)("Bedrock serializes %s", async (toolChoice, expected) => {
-    await drain(
-      sdkProvider("bedrock").streamChat({
-        ...request,
-        model: "fixture",
-        toolChoice,
-        maxOutputTokens: 200,
-        providerOptions: { provider: "bedrock", temperature: 0.5 },
-      }),
-    );
-    expect(bedrockSend).toHaveBeenCalledTimes(1);
-    expect(converseCommand.mock.calls[0][0]).toMatchObject({
-      toolConfig: { toolChoice: expected },
-      inferenceConfig: { maxTokens: 200, temperature: 0.5 },
-    });
-  });
   test("Ollama serializes output limit and residency", async () => {
     await drain(
       sdkProvider("ollama").streamChat({
@@ -298,7 +266,7 @@ describe("SDK request controls through the factory", () => {
       keep_alive: 30,
     });
   });
-  test.each(["bedrock", "ollama"] as const)(
+  test.each(["ollama"] as const)(
     "%s rejects invalid options before SDK I/O",
     async (type) => {
       await expect(
@@ -317,31 +285,9 @@ describe("SDK request controls through the factory", () => {
           }),
         ),
       ).rejects.toThrow(`must be ${type}`);
-      expect(bedrockSend).not.toHaveBeenCalled();
       expect(ollamaChat).not.toHaveBeenCalled();
     },
   );
-  test("Bedrock rejects none with tool continuation history before I/O", async () => {
-    await expect(
-      drain(
-        sdkProvider("bedrock").streamChat({
-          ...request,
-          toolChoice: "none",
-          messages: [
-            {
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                { id: "call", function: { name: "lookup", arguments: {} } },
-              ],
-            },
-            { role: "tool", content: "result", toolCallId: "call" },
-          ],
-        }),
-      ),
-    ).rejects.toThrow("not supported by Bedrock Converse");
-    expect(bedrockSend).not.toHaveBeenCalled();
-  });
   test("Anthropic rejects thinking budget and forced reasoning choices before I/O", async () => {
     const provider = sdkProvider("anthropic", "claude-sonnet-4-5");
     await expect(

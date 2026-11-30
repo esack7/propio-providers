@@ -29,7 +29,7 @@ export interface ChatMessage {
  * Tool call representation
  */
 export interface ChatToolCall {
-  id?: string; // Provider-specific tool call ID (e.g., Bedrock toolUseId)
+  id?: string; // Provider-specific tool call ID (provider-assigned)
   /**
    * Gemini thought signature required for function-call rounds on Gemini 3.
    * Other providers ignore this field.
@@ -71,7 +71,6 @@ export type ToolChoice =
 export type ProviderRequestOptions =
   | { readonly provider: "ollama"; readonly keepAlive?: number }
   | { readonly provider: "anthropic"; readonly temperature?: number }
-  | { readonly provider: "bedrock"; readonly temperature?: number }
   | {
       readonly provider: "openai";
       readonly promptCacheOptions?: {
