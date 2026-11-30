@@ -76,6 +76,7 @@ export interface XaiProviderConfig extends BaseProviderConfig {
  * Cloudflare Workers AI provider configuration using the OpenAI-compatible API.
  */
 export interface CloudflareProviderConfig extends BaseProviderConfig {
+  gatewayId?: string;
   type: "cloudflare";
   apiKey?: string;
   accountId?: string;

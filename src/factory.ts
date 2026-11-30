@@ -344,6 +344,7 @@ function instantiateChatProvider(
         contextWindowTokens: modelConfig.contextWindowTokens,
         apiKey: cloudflareConfig.apiKey,
         accountId: cloudflareConfig.accountId,
+        gatewayId: cloudflareConfig.gatewayId,
         retryConfig,
         onDiagnosticEvent,
       });

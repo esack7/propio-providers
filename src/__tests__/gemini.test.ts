@@ -667,6 +667,10 @@ describe("GeminiProvider", () => {
       const assistant = capturedBody.messages.find(
         (message) => message.role === "assistant" && message.tool_calls?.length,
       );
+      expect(capturedBody).toMatchObject({
+        stream: true,
+        stream_options: { include_usage: true },
+      });
       expect(assistant?.tool_calls?.[0]).toMatchObject({
         id: "call_1",
         extra_content: {
@@ -684,6 +688,50 @@ describe("GeminiProvider", () => {
       ).toBe(true);
     });
   });
+  it.each([undefined, 0, 9069])(
+    "requests streamed usage and preserves compatibility cache reads %s",
+    async (cacheReadInputTokens) => {
+      const events: ProviderTraceEvent[] = [];
+      const details =
+        cacheReadInputTokens === undefined
+          ? {}
+          : { cached_tokens: cacheReadInputTokens };
+      const body = await captureGeminiRequestBody(
+        {
+          messages: [{ role: "user", content: "hello" }],
+          trace: { requestId: "usage-request", purpose: "answer" },
+          onTraceEvent: (event) => events.push(event),
+        },
+        [
+          'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+          `data: ${JSON.stringify({
+            choices: [],
+            usage: {
+              prompt_tokens: 10000,
+              completion_tokens: 5,
+              total_tokens: 10005,
+              prompt_tokens_details: details,
+            },
+          })}\n\n`,
+          "data: [DONE]\n\n",
+        ],
+      );
+      expect(body).toMatchObject({
+        stream: true,
+        stream_options: { include_usage: true },
+      });
+      const usage = events.find(
+        (event) => event.type === "provider_usage_reported",
+      );
+      expect(usage).toMatchObject({
+        usage: { inputTokens: 10000, outputTokens: 5, totalTokens: 10005 },
+      });
+      if (usage?.type !== "provider_usage_reported")
+        throw new Error("missing usage");
+      expect(usage.usage.cacheReadInputTokens).toBe(cacheReadInputTokens);
+    },
+  );
+
   it("reports Gemini response metadata and native usage fields", async () => {
     const traceEvents: ProviderTraceEvent[] = [];
     globalThis.fetch = jest.fn().mockResolvedValue({

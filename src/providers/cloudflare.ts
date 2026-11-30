@@ -1,3 +1,4 @@
+import { validateCloudflareGatewayId } from "../internal/cloudflareConfig.js";
 import { validateRequestOptions } from "../internal/requestOptions.js";
 import {
   ChatMessage,
@@ -39,6 +40,7 @@ interface OpenAIMessage {
 
 export interface CloudflareProviderOptions extends OpenAiCompatibleProviderOptions {
   accountId?: string;
+  gatewayId?: string;
 }
 
 export function normalizeCloudflareModelId(modelId: string): string {
@@ -73,6 +75,7 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
   private readonly model: string;
   private readonly apiKey: string;
   private readonly accountId: string;
+  private readonly gatewayId?: string;
   private readonly retryConfig?: {
     maxRetries: number;
     consecutive529Limit: number;
@@ -81,6 +84,8 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
 
   constructor(options: CloudflareProviderOptions) {
     super();
+    validateCloudflareGatewayId(options.gatewayId);
+    this.gatewayId = options.gatewayId;
     const apiKey = resolveCloudflareApiKey(options.apiKey);
     const accountId = resolveCloudflareAccountId(options.accountId);
 
@@ -117,12 +122,14 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
     const effectiveModel = normalizeCloudflareModelId(
       request.model || this.model,
     );
-    return buildOpenAIChatCompletionRequestBody({
+    const body = buildOpenAIChatCompletionRequestBody({
       request: { ...request, model: effectiveModel },
       model: effectiveModel,
       mapMessage: (msg) => this.chatMessageToOpenAIMessage(msg),
       mapTool: (tool) => this.chatToolToOpenAITool(tool),
     });
+    body.stream_options = { include_usage: true };
+    return body;
   }
 
   private async fetchStream(
@@ -134,6 +141,7 @@ export class CloudflareProvider extends OpenAiCompatibleProvider {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
+        ...(this.gatewayId ? { "cf-aig-gateway-id": this.gatewayId } : {}),
         Accept: "text/event-stream, application/json",
         ...(affinity ? { "x-session-affinity": affinity } : {}),
         "Content-Type": "application/json",

@@ -1,3 +1,4 @@
+import { validateCloudflareGatewayId } from "./internal/cloudflareConfig.js";
 import { ProvidersConfig, ProviderConfig } from "./config.js";
 import { validateContextWindowTokens } from "./internal/capabilities.js";
 
@@ -80,6 +81,9 @@ function validateProviderConfig(provider: any, seenNames: Set<string>): void {
   }
 
   if (provider.type === "openai") validateOpenAiAuthConfig(provider);
+
+  if (provider.type === "cloudflare")
+    validateCloudflareGatewayId(provider.gatewayId);
 
   validateDefaultModel(provider);
 }

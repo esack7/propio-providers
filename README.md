@@ -221,7 +221,12 @@ fixture coverage is experimental and live acceptance remains pending.
 ChatGPT plan access has independent capabilities: optional cache controls remain
 unverified and are rejected. Stable developer instructions and completed-response
 cached-input counters are preserved. Cache misses and continuation retain the
-selected token source and transport; no API billing fallback is introduced.
+selected token source and transport; no API billing fallback is introduced. Subscription instances send a random opaque
+`session-id` header, stable across requests and retries and isolated between
+instances, following [Codex's Responses affinity handling](https://github.com/openai/codex/blob/main/codex-rs/core/src/client.rs).
+Keep each instance scoped to its selected account; create a new instance when
+switching accounts. The ID contains no account label or prompt content.
+This mapping has fixture coverage; production live acceptance remains pending.
 API and Meta fixtures cover configured credentials and endpoint across continuation.
 Reported cached input retains missing, zero, and positive values; cache writes
 remain unknown when no documented counter is returned. Cache counts overlap input
@@ -262,7 +267,7 @@ endpoint retries. Reasoning requests select Responses; ordinary requests select
 Chat Completions. Cloudflare accepts
 `{ provider: "cloudflare", sessionAffinity: "opaque-session" }`, sent as
 `x-session-affinity` on Workers AI chat completions. This is prefix reuse,
-independent of AI Gateway response caching. Cache eligibility is limited to the two
+independent of AI Gateway response caching. Cache eligibility is limited to the three
 model IDs recognized by the adapter capability resolver, based on the
 [Workers AI prompt caching model list](https://developers.cloudflare.com/workers-ai/features/prompt-caching/). Affinity identifiers must contain no
 private prompt material. Omission preserves existing routing defaults.
@@ -395,7 +400,7 @@ Unknown models remain usable; unknown capability values require ordinary default
 | Gemini compatibility chat  | Gemini 2.5/3                                                  | Caller-owned cachedContent reference       | Native or compatibility reads; writes unknown                          | Experimental; credential-free fixtures only |
 | OpenRouter chat            | Intersection of model/fallback candidates; upstream dependent | sessionId; eligible Claude checkpoints     | Returned reads/writes and observed upstream                            | Experimental; credential-free fixtures only |
 | xAI chat / Responses       | Grok; reasoning selects Responses                             | conversationId on both paths               | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
-| Cloudflare Workers AI chat | Two listed eligible model IDs                                 | sessionAffinity header                     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
+| Cloudflare Workers AI chat | Three listed eligible model IDs                               | sessionAffinity header                     | Returned reads; writes unknown                                         | Experimental; credential-free fixtures only |
 
 Explicit Ollama `host` takes precedence over ambient `OLLAMA_HOST` and is preserved
 verbatim even with `IS_SANDBOX=true`. Omitted hosts retain ambient and sandbox defaults.
@@ -429,3 +434,139 @@ those gates remain pending. Do not store credentials or raw config in receipts.
 ## License
 
 MIT
+
+### Phase 9 offline evidence gate
+
+The coverage-evidence slice covers exactly nine non-Bedrock access modes and
+paired scripted/real-model outcomes. Run its offline gates with:
+
+```sh
+node scripts/verify-phase9-evidence.mjs live-non-bedrock ../../evidence/coverage-evidence/manifest.json
+node scripts/verify-phase9-evidence.mjs eval ../../evidence/coverage-evidence/manifest.json
+```
+
+The runner freezes the signed provider candidate before collecting fresh receipts
+with its exact packed artifact and the pinned agent commit. Sanitized receipts
+and reports live in the tracked meta-repo evidence directory outside this source
+worktree. Historical receipts retain their original pins and cannot verify a newer
+candidate. No account discovery or paid requests occur in these gates.
+
+The scoped manifest must set `scope: "non-bedrock"` and
+`deferred: { bedrock: { slice: "bedrock-validation", reason: "AWS access pending" } }`.
+It must contain exactly the nine modes below other than Bedrock, without duplicates
+or extra rows. Bedrock live validation is deferred to the separate
+`bedrock-validation` slice; do not resume AWS probes automatically. Whole-spec
+acceptance remains incomplete until that slice passes. The default `live` gate
+still requires all ten modes and rejects this partial manifest. The future
+`live-bedrock` gate requires `scope: "bedrock"` and exactly one Bedrock row,
+retaining the same commit, region, tool-turn, usage and digest checks.
+The CLI default manifest remains `evidence/phase9/manifest.json`; its empty lists
+intentionally fail. All matrix rows remain experimental until exact-candidate
+evidence is accepted for the selected model and transport.
+
+Pin full 40-character `providersCommit`, `agentCommit`, and `baselineAgentCommit`
+and a UTC `notBefore` in the manifest. Each `live`/`eval` entry is
+`{ "path": "relative-artifact.json", "sha256": "<64 hex characters>" }`.
+Digests detect artifact drift; they do not authenticate operator assertions.
+The candidate pack's `0.1.4` label came from unbumped source: the exact producer
+commit is authoritative. Published providers `0.7.0` compatibility passed;
+that installation evidence does not establish real-model cache acceptance.
+
+Each live artifact wraps the integrated agent `runCacheUsageProbe` receipt as
+`receipt`, with `kind: "real-model"`, `mode`, `providersCommit`, exact `model`,
+SHA-256 `configurationIdentity` (sanitized configuration), `authMode`, and
+`counterVisibility: "observable" | "unavailable"`. Required modes are
+`anthropic`, `bedrock`, `ollama`, `openrouter`, `openai-api`, `openai-plan`,
+`meta`, `gemini`, `xai`, and `cloudflare`. Auth modes are `api-key`, `aws`
+(Bedrock), `none` (Ollama), or `chatgpt` (plan). Record Bedrock `region` from
+the explicitly selected configuration; never guess it from a model ID.
+Keep account names, tokens, raw config and prompts out of artifacts.
+
+For the probe's fresh disposable session, include
+`sessionUsageDelta: { sessionId, before: 0, after, read }`, with `after` and
+`read` equal to the receipt's observed session cache reads. When counters are
+unavailable, set `after` and `read` to JSON `null` and include
+`endpointLimitation`; the receipt
+must retain unavailable completeness and pending status. This is evidence of
+unknown usage, not a verified cache hit. Observable paths require a complete,
+positive second-request read, matching attempt totals and session measurements,
+and the same session's `/usage` output. Fresh-session totals must equal reads
+across all attempts, including first requests and retries. Unavailable counters
+must also be absent from individual attempts; a reported zero is not unknown.
+OpenRouter also requires the observed
+second-request upstream. Misses, failed runs, and missing evidence fail the gate;
+retain unsuccessful receipts separately for diagnosis. The provider prefix-only
+probe cannot satisfy this gate. Checkpoint selection has an offline regression
+fixture, but model eligibility, retention spellings, resource ownership, upstream
+routing, affinity, and native model-ID availability still require selected live
+configurations before claiming verification.
+
+Each eval artifact contains `kind` (`scripted` or `real-model`), pinned
+`baselineAgentCommit`, `agentCommit`, `providersCommit`, and raw Phase 6
+`baseline`/`candidate` reports. Real-model pairs also record `authMode`.
+The gate requires both kinds, the four Phase 6 tasks, identical schedules,
+fixture versions and effective configuration identity, then derives pass rates
+from scheduled trials. Missing trials stay in the denominator. Per-task and
+overall regressions fail; scripted trials must all pass. The existing spec
+`scripted-baseline.json` and `scripted-cache-usage*.json` establish an **8/8
+scripted comparison only** and cannot replace a real-model pair. Real reports
+select the provider by `settings.default` in `settings.providers[]`; its
+`defaultModel` must be present in that provider's model list.
+No live receipts are shipped with this implementation.
+
+The xAI Chat Completions path requests streamed counters with
+`stream_options: { include_usage: true }`, as required by the
+[xAI cost tracking guide](https://docs.x.ai/developers/cost-tracking).
+Actual counters and cache hits on this candidate still require a live retest.
+
+Gemini streaming requests now send `stream_options: { include_usage: true }`
+through the provider request builder, following Google's
+[OpenAI compatibility documentation](https://aistudio.google.com/docs/openai).
+Wire fixtures cover this option on signed tool continuation and preserve omitted,
+zero and positive cache reads from usage-only compatibility chunks. Native Gemini
+usage coverage remains in place. An operator-reported diagnostic with an injected
+option on gemini-3.8-flash completed one lookup and two requests, reporting 9069
+cached input tokens on the second request and in session usage. That diagnostic
+is not production acceptance: the packed candidate still requires a live retest.
+All adapter rows remain experimental; missing live receipts still fail the gate.
+
+### Cloudflare prepaid gateway routing
+
+Set `gatewayId` explicitly to route through an existing gateway in the configured
+account. The account-scoped URL and Bearer token stay the same; every request,
+tool continuation and retry includes `cf-aig-gateway-id`. Omission keeps direct
+Workers AI routing. There is no fallback to direct billing after gateway errors.
+
+```json
+{
+  "name": "cloudflare",
+  "type": "cloudflare",
+  "accountId": "your-account-id",
+  "apiKey": "your-api-token",
+  "gatewayId": "propio",
+  "defaultModel": "cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "models": [
+    {
+      "name": "DeepSeek",
+      "key": "cf/deepseek-ai/deepseek-v4.1-flash-1017",
+      "contextWindowTokens": 1048576
+    }
+  ]
+}
+```
+
+Gateway identifiers accept 1–64 ASCII letters, digits, underscores or hyphens.
+To use prepaid credits, configure the gateway's Workers AI setting for Unified
+billing as described in [Cloudflare's Workers AI gateway guide](https://developers.cloudflare.com/ai-gateway/usage/providers/workersai/).
+Gateway response caching is separate from model prompt caching; disable response
+caching when collecting model cache evidence. Gateway routing guarantees no hit.
+The exact [DeepSeek model](https://developers.cloudflare.com/workers-ai/models/deepseek-v4.1-flash-1017/)
+and its `cf/` spelling now advertise implicit caching based on documented cached
+input support. Streaming requests ask for usage via `stream_options.include_usage`;
+missing counters remain unknown. All combinations remain experimental pending
+exact-candidate live receipts. Selected-account diagnosis on Gemini 3.8 Flash and
+Cloudflare DeepSeek V4.1 Flash 1017 led to the usage-request and prepaid gateway
+repairs above; successful historical observations do not certify a newer commit.
+The coverage-evidence gate requires fresh integrated tool-turn and session receipts
+for all nine non-Bedrock modes, plus both outcome comparisons. Bedrock remains
+experimental and deferred separately; the full ten-mode gate stays strict.
