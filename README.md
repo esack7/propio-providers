@@ -568,3 +568,33 @@ retain their original pins; no new live observations are claimed by removal.
 ## License
 
 MIT
+
+## Package compatibility and version policy
+
+Providers releases independently of the agent workspace. The supported library
+entry is the curated ESM root `@propio-ai/providers`; internal deep imports are
+not public API. Node.js >=20 remains the providers engine policy, independently
+of the CLI's engine requirements. Configuration loaders require explicit paths;
+applications own configuration discovery and credential storage. Pass explicit
+credentials and options to avoid the documented environment fallbacks. Importing
+the package and constructing adapters does not load an application's configuration.
+
+The existing semantic-release configuration releases from `main` with `v` tags:
+Conventional Commit fixes produce patch releases, features produce minor releases,
+and breaking changes produce major releases; reverts explicitly produce patches.
+The source manifest version alone is not a release receipt. Use the release tag,
+lockfile resolution and packed integrity to identify an artifact. This contract
+slice keeps the existing version and provider API, including the factory's
+positional arguments and async iterable stream events.
+
+Run `npm run verify:primitive-packages -- provider-contract provider` to pack and
+install a candidate in a fresh temporary production consumer, compile its public
+NodeNext types and exercise concurrent adapters with deterministic fetch responses.
+Only the candidate and its declared dependencies are installed for runtime;
+Node type definitions are added for compilation. The compiler comes from the
+producer's development tooling. The harness clears `NODE_PATH` and `NODE_OPTIONS`,
+uses a fresh npm cache, rejects internal deep imports and prints artifact digests
+and tool versions. The runner supplies `PRIMITIVE_PACKAGES_COMMIT` with the reviewed
+commit when collecting evidence; a null value does not certify a revision.
+This synthetic consumer proves packaging and isolation for explicit OpenAI API
+adapters, not live API acceptance or second-production-consumer maturity.

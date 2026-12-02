@@ -58,7 +58,8 @@
     "format:check": "prettier --check .",
     "fallow:check": "fallow --fail-on-issues",
     "fallow:audit": "fallow audit --gate all",
-    "verify:phase9": "node scripts/verify-phase9-evidence.mjs"
+    "verify:phase9": "node scripts/verify-phase9-evidence.mjs",
+    "verify:primitive-packages": "node scripts/verify-primitive-packages.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
