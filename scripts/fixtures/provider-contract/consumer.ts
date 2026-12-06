@@ -1,3 +1,4 @@
+import { verifyReplay } from "./replay.js";
 import assert from "node:assert/strict";
 import {
   createProvider,
@@ -78,3 +79,5 @@ await assert.rejects(import(internalEntry), {
 console.log(
   "Packed ESM runtime, NodeNext declarations and independent explicit owners passed",
 );
+
+await verifyReplay();

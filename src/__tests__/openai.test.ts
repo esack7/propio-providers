@@ -1,3 +1,4 @@
+import { decodeResponsesReplay } from "../internal/responsesReplay.js";
 import { OpenAiProvider } from "../providers/openai.js";
 import type { LLMProvider } from "../interface.js";
 import type {
@@ -303,7 +304,13 @@ describe("OpenAiProvider", () => {
         summary: "Checking the tool.",
         source: "provider",
       });
-      expect(events[1]).toEqual({
+      expect({
+        ...events[1],
+        reasoningContent: decodeResponsesReplay(
+          JSON.parse((events[1] as ToolCallsStreamEvent).reasoningContent!),
+          (events[1] as ToolCallsStreamEvent).toolCalls,
+        ),
+      }).toEqual({
         type: "tool_calls",
         toolCalls: [
           {
@@ -311,7 +318,7 @@ describe("OpenAiProvider", () => {
             function: { name: "lookup", arguments: { query: "value" } },
           },
         ],
-        reasoningContent: JSON.stringify([
+        reasoningContent: [
           reasoningItem,
           {
             type: "function_call",
@@ -320,7 +327,7 @@ describe("OpenAiProvider", () => {
             name: "lookup",
             arguments: '{"query":"value"}',
           },
-        ]),
+        ],
       });
       expect(events[2]).toEqual({
         type: "terminal",
@@ -349,7 +356,13 @@ describe("OpenAiProvider", () => {
 
       const events = await collectEvents(createProvider());
       const toolCallsEvent = events[0] as ToolCallsStreamEvent;
-      expect(toolCallsEvent).toEqual({
+      expect({
+        ...toolCallsEvent,
+        reasoningContent: decodeResponsesReplay(
+          JSON.parse(toolCallsEvent.reasoningContent!),
+          toolCallsEvent.toolCalls,
+        ),
+      }).toEqual({
         type: "tool_calls",
         toolCalls: [
           {
@@ -357,7 +370,7 @@ describe("OpenAiProvider", () => {
             function: { name: "lookup", arguments: { query: "value" } },
           },
         ],
-        reasoningContent: JSON.stringify([functionCallItem]),
+        reasoningContent: [functionCallItem],
       });
 
       globalThis.fetch = jest
@@ -422,9 +435,12 @@ describe("OpenAiProvider", () => {
 
       const events = await collectEvents(createProvider());
       const toolCallsEvent = events[0] as ToolCallsStreamEvent;
-      expect(JSON.parse(toolCallsEvent.reasoningContent ?? "[]")).toEqual([
-        functionCallItem,
-      ]);
+      expect(
+        decodeResponsesReplay(
+          JSON.parse(toolCallsEvent.reasoningContent ?? "[]"),
+          toolCallsEvent.toolCalls,
+        ),
+      ).toEqual([functionCallItem]);
     });
 
     it("never annotates legacy assistant tool history as commentary", async () => {

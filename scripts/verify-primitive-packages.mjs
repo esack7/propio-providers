@@ -68,6 +68,10 @@ try {
     join(root, "scripts/fixtures/provider-contract/consumer.ts"),
     join(temporary, "consumer.ts"),
   );
+  copyFileSync(
+    join(root, "scripts/fixtures/provider-contract/replay.ts"),
+    join(temporary, "replay.ts"),
+  );
   run("npm", [
     "install",
     "--no-save",
