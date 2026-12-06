@@ -68,11 +68,11 @@ async function collectTools(provider: LLMProvider) {
     model: "fixture",
     messages: [{ role: "user", content: "lookup" }],
   })) {
-    if ("type" in event && event.type === "tool_calls") tools = event;
-    assert.ok(
-      !JSON.stringify(event).includes("opaque-private") ||
-        ("type" in event && event.type === "tool_calls"),
-    );
+    if ("type" in event && event.type === "tool_calls") {
+      tools = event;
+    } else {
+      assert.ok(!JSON.stringify(event).includes("opaque-private"));
+    }
   }
   assert.ok(tools);
   return tools;
