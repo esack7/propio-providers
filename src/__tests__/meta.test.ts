@@ -402,11 +402,19 @@ describe("MetaProvider", () => {
             { item: commentaryItem },
             {
               call: "call_1",
-              fields: { type: "function_call", id: "fc_1", status: "completed" },
+              fields: {
+                type: "function_call",
+                id: "fc_1",
+                status: "completed",
+              },
             },
             {
               call: "call_2",
-              fields: { type: "function_call", id: "fc_2", status: "completed" },
+              fields: {
+                type: "function_call",
+                id: "fc_2",
+                status: "completed",
+              },
             },
           ],
         }),
