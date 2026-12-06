@@ -1,3 +1,7 @@
+import {
+  encodeResponsesReplay,
+  decodeResponsesReplay,
+} from "./responsesReplay.js";
 import { responsesCacheFields } from "./responsesCaching.js";
 import {
   validateRequestOptions,
@@ -316,7 +320,10 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
     message: ChatMessage,
     input: Record<string, unknown>[],
   ): void {
-    const replayItems = this.parseReplayItems(message.reasoningContent);
+    const replayItems = this.parseReplayItems(
+      message.reasoningContent,
+      message.toolCalls ?? [],
+    );
     this.appendReplayItemsAndAssistantMessage(message, replayItems, input);
 
     const replayedCallIds = new Set(
@@ -388,16 +395,16 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
 
   private parseReplayItems(
     reasoningContent: string | undefined,
+    calls: ChatToolCall[],
   ): ResponsesReplayItem[] {
     if (!reasoningContent) {
       return [];
     }
 
-    const parsed = parseJsonMaybe<unknown>(reasoningContent);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
+    const parsed = decodeResponsesReplay(
+      parseJsonMaybe<unknown>(reasoningContent),
+      calls,
+    );
     return parsed.filter(
       (item): item is ResponsesReplayItem =>
         typeof item === "object" &&
@@ -822,7 +829,7 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
       type: "tool_calls",
       toolCalls,
       ...(replayItems.length
-        ? { reasoningContent: JSON.stringify(replayItems) }
+        ? { reasoningContent: encodeResponsesReplay(replayItems, toolCalls) }
         : {}),
     };
   }
