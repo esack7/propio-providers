@@ -1,3 +1,4 @@
+import { decodeResponsesReplay } from "../internal/responsesReplay.js";
 import { createProvider } from "../factory.js";
 import type { MetaProviderConfig } from "../config.js";
 import type { LLMProvider } from "../interface.js";
@@ -81,9 +82,10 @@ function expectVisibleDeltasAreNonEmpty(trace: MetaStreamTrace): void {
 }
 
 function expectValidReplayState(toolEvent: ToolCallsStreamEvent): void {
-  const replayItems = JSON.parse(toolEvent.reasoningContent ?? "[]") as Array<
-    Record<string, unknown>
-  >;
+  const replayItems = decodeResponsesReplay(
+    JSON.parse(toolEvent.reasoningContent ?? "[]"),
+    toolEvent.toolCalls,
+  );
   const reasoningIndex = replayItems.findIndex(
     (item) => item.type === "reasoning",
   );

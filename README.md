@@ -598,3 +598,15 @@ and tool versions. The runner supplies `PRIMITIVE_PACKAGES_COMMIT` with the revi
 commit when collecting evidence; a null value does not certify a revision.
 This synthetic consumer proves packaging and isolation for explicit OpenAI API
 adapters, not live API acceptance or second-production-consumer maturity.
+
+### Compact Responses continuation
+
+Responses adapters now write a private `propio.responses-replay` version 1
+envelope in `reasoningContent`. Ordered entries reference canonical tool calls
+by call ID, retaining exact noncanonical argument strings and provider metadata.
+Persist `toolCalls` alongside this opaque string without changing IDs or arguments.
+Legacy replay arrays remain readable. Unsupported versions and missing call
+references fail before submission. This state belongs only in private conversation
+storage, never model-visible text or ordinary diagnostics. Older provider releases
+cannot read the new envelope; validate a candidate package before consumer rollout.
+Publication remains a separate manual release checkpoint.
