@@ -394,12 +394,22 @@ describe("MetaProvider", () => {
             function: { name: "lookup", arguments: { query: "second" } },
           },
         ],
-        reasoningContent: JSON.stringify([
-          reasoningItem,
-          commentaryItem,
-          firstCall,
-          secondCall,
-        ]),
+        reasoningContent: JSON.stringify({
+          format: "propio.responses-replay",
+          version: 1,
+          items: [
+            { item: reasoningItem },
+            { item: commentaryItem },
+            {
+              call: "call_1",
+              fields: { type: "function_call", id: "fc_1", status: "completed" },
+            },
+            {
+              call: "call_2",
+              fields: { type: "function_call", id: "fc_2", status: "completed" },
+            },
+          ],
+        }),
       });
       expect(events[5]).toEqual({
         type: "terminal",
